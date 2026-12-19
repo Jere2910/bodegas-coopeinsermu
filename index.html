@@ -1,0 +1,449 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bodega 3D – Ubicación de productos</title>
+<meta name="claude:search" content="Visor 3D interactivo de una bodega construida a partir de un plano de AutoCAD. Permite buscar un producto y ver en qué estante, nivel y posición está, con la cámara volando hasta él. Se pueden cargar listas de productos en CSV. Parecido a un gemelo digital o mapa de almacén.">
+<style>
+:root{--bg:#f4f5f7;--panel:#fff;--ink:#1d2330;--mute:#6b7385;--line:#e1e4ea;--acc:#2f6fdb}
+@media (prefers-color-scheme:dark){:root{--bg:#14171d;--panel:#1c2028;--ink:#e8ebf1;--mute:#98a1b3;--line:#2c323d;--acc:#6aa0ff}}
+*{box-sizing:border-box}
+body{margin:0;font:14px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--ink)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.app{display:grid;grid-template-columns:340px 1fr;height:100vh;height:100dvh}
+aside{background:var(--panel);border-right:1px solid var(--line);display:flex;flex-direction:column;min-height:0;min-width:0}
+.head{padding:16px 16px 8px}
+.head h1{font-size:16px;margin:0 0 2px}
+.head p{margin:0;color:var(--mute);font-size:12px}
+.sec{padding:8px 16px}
+.sec label{display:block;font-size:12px;color:var(--mute);margin-bottom:4px}
+input[type=search],input[type=number]{width:100%;padding:9px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);font:inherit}
+input:focus-visible,button:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.row>*{flex:1}
+button,.btn{padding:7px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);font:inherit;cursor:pointer;text-align:center}
+button:hover,.btn:hover{border-color:var(--acc)}
+button.on{background:var(--acc);color:#fff;border-color:var(--acc)}
+#results{flex:1;min-height:80px;overflow:auto;padding:0 8px 8px}
+.item{display:flex;gap:10px;align-items:flex-start;width:100%;padding:8px;border:0;border-radius:8px;background:none;text-align:left}
+.item:hover,.item.sel{background:var(--bg)}
+.dot{width:10px;height:10px;border-radius:3px;margin-top:5px;flex:none}
+.item b{display:block;font-weight:600}
+.item span{color:var(--mute);font-size:12px}
+.loc{font-variant-numeric:tabular-nums}
+.sec-h{font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:var(--mute);padding:8px 10px 2px}
+.chips{display:flex;flex-wrap:wrap;gap:4px;padding:0 8px 6px 28px}
+.chip{padding:2px 9px;font-size:12px;border-radius:999px}
+.note{font-size:12px;color:var(--mute);padding:8px 16px;border-top:1px solid var(--line)}
+.note details summary{cursor:pointer}
+.note code{background:var(--bg);padding:1px 4px;border-radius:4px}
+.warn{color:#b54708;font-size:12px;padding:0 16px 6px}
+.stage{position:relative;min-width:0;min-height:0}
+#c{position:absolute;inset:0;width:100%;height:100%;display:block}
+.card{position:absolute;left:14px;bottom:14px;max-width:min(360px,calc(100% - 28px));background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 14px;box-shadow:0 4px 16px rgba(0,0,0,.12)}
+.card[hidden]{display:none}
+.card h3{margin:0 0 4px;font-size:15px}
+.card .big{font-size:20px;font-weight:700;color:var(--acc);font-variant-numeric:tabular-nums}
+.card .x{position:absolute;right:8px;top:6px;border:0;background:none;font-size:18px;padding:2px 6px}
+.hint{position:absolute;right:14px;top:12px;font-size:12px;color:var(--mute);background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:5px 9px}
+#err{position:absolute;inset:0;display:none;place-items:center;text-align:center;padding:24px;color:var(--mute)}
+@media (max-width:760px){.app{grid-template-columns:1fr;grid-template-rows:auto 1fr}aside{max-height:46vh;border-right:0;border-bottom:1px solid var(--line)}.hint{display:none}}
+</style>
+<div class="app">
+  <aside>
+    <div class="head">
+      <h1>Bodega · ubicación de productos</h1>
+      <p id="stat">Cargando…</p>
+    </div>
+    <div class="sec">
+      <label for="q">Buscar producto, código o categoría</label>
+      <input id="q" type="search" placeholder="Ej.: cable, SG-020, plomería" autocomplete="off">
+    </div>
+    <div id="warn" class="warn"></div>
+    <div id="results" role="list"></div>
+    <div class="sec"><details id="legend"><summary>Distribución de la bodega</summary><div id="legbody"></div></details></div>
+    <div class="sec">
+      <div class="row">
+        <button id="v3d" class="on" type="button">Vista 3D</button>
+        <button id="vtop" type="button">Planta</button>
+        <button id="vwalls" type="button">Muros: sí</button>
+      </div>
+      <div class="row" style="margin-top:8px"><button id="vmat" type="button">Cajas de materiales: sí</button></div>
+    </div>
+    <div class="note">
+      La lista oficial se actualiza al republicar la página. “Cargar tu CSV” es solo una vista previa en este navegador.
+      <div class="row" style="margin-top:6px">
+        <label class="btn" for="csv" style="margin:0">Cargar tu CSV</label>
+        <button id="tpl" type="button">Copiar plantilla</button>
+      </div>
+      <button id="pub" type="button" hidden style="width:100%;margin-top:6px">Vista local: volver a los datos publicados</button>
+      <input id="csv" type="file" accept=".csv,.txt" hidden>
+      <details style="margin-top:6px"><summary>Formato del CSV</summary>
+        Columnas: <code>producto, codigo, categoria, estante, nivel, posicion, cantidad</code>. Estante como <code>E-01</code> a <code>E-11</code> (ver “Distribución” arriba). Nivel 1 es el más bajo; la posición 1 está en el extremo oeste (o sur) del estante.
+      </details>
+    </div>
+  </aside>
+  <div class="stage">
+    <canvas id="c"></canvas>
+    <div class="hint">Arrastra para girar · rueda para acercar · clic derecho para mover</div>
+    <div id="card" class="card" hidden></div>
+    <div id="err">No se pudo iniciar el visor 3D en este navegador.</div>
+  </div>
+</div>
+
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
+<script type="module">
+import * as THREE from 'three';
+import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
+
+/* ====== Geometría extraída del DXF (metros, origen = esquina SO exterior) ====== */
+const O=[1307.9,2023.3];
+const OUT={x0:1307.9,x1:1316.99,y0:2023.3,y1:2030.25}, T=0.15;
+const WALL_H=3.0;
+// aberturas (coordenadas DXF): puerta oeste y portón norte
+const GAP_W=[2027.51,2029.16], GAP_N=[1310.33,1313.23];
+// estantes detectados en la capa "Muebles" (x0,x1,y0,y1, número original del plano)
+// [x0,x1,y0,y1,número en plano,niveles,separación entre niveles en metros,(opcional) altura del primer nivel; por defecto 0.10]
+// E-04: separación supuesta (pendiente de confirmar). E-09: igual que E-08 (supuesta)
+const RAW=[
+ [1308.19,1308.65,2026.06,2027.28,'1',4,0.43],
+ [1308.19,1308.79,2024.12,2026.06,'2',4,0.45],
+ [1309.68,1313.04,2023.62,2024.07,'3',4,0.65],
+ [1313.04,1316.04,2023.62,2024.07,'3',4,0.65],
+ [1316.33,1316.78,2023.64,2027.64,'3',4,0.65],
+ [1316.22,1316.78,2027.64,2029.67,'3',5,0.38],
+ [1309.74,1313.24,2025.07,2025.52,'4',4,0.65],
+ [1309.84,1313.34,2026.41,2026.85,'3',5,0.65],
+ [1309.84,1313.34,2026.85,2027.40,'5',5,0.65],
+ [1314.60,1315.13,2025.16,2027.71,'3',4,0.54],
+ [1313.18,1314.34,2029.40,2029.95,'Herramientas',3,0.83]];
+const DESKS=[[1314.34,1316.14,2029.14,2029.95,'Escritorio']];
+const SLOT=0.75;
+// Cajas definidas a mano por estante: material, nivel, tramo del estante (0 = lado oeste/sur, 1 = extremo opuesto) y cantidad de cajas.
+// Todas las cajas de un mismo material cuentan como un solo producto en la lista.
+const CAMSIDE={'E-09':-1}; // lado desde el que la cámara mira al estante (-1 = desde el norte)
+const LAYOUT={'E-09':[{mat:'Aromatizantes',level:3,from:0,to:0.5,count:3},
+ {mat:'Cable eléctrico',level:2,from:0,to:0.25,count:2},
+ {mat:'Cinta reflectiva',level:2,from:0.25,to:0.5,count:2},
+ {mat:'Filtros',level:4,from:0.5,to:1,count:3}]};
+// Distribución de bodega de materiales: número del plano -> material almacenado (nombre completo y corto para la etiqueta 3D)
+const ZONES={'1':['Accesorios','Accesorios',['Accesorios']],
+ '2':['Refrigerantes, aromatizantes y bombillos','Refrig., aromat. y bombillos',['Refrigerantes','Bombillos']],
+ '3':['Aceites','Aceites',['Aceites']],
+ '4':['Refrigerantes, shampoos y aromatizantes','Refrig., shampoos y aromat.',['Refrigerantes','Shampoos']],
+ '5':['Solventes','Solventes',['Solventes']],
+ 'Herramientas':['Herramientas','Herramientas',['Herramientas']]};
+
+const TEMPLATE=`producto,codigo,categoria,estante,nivel,posicion,cantidad
+Ejemplo de producto,COD-001,Aceites,E-03,1,1,10`;
+
+const $=id=>document.getElementById(id);
+const PAL=['#e8833a','#3b82c4','#4caf7a','#8e6bbf','#d9b22f','#d4574e','#2aa7a7','#a0647a','#7a8b2f','#c96ca6','#5b6ee1','#8a6d3b'];
+const MATCOL=new Map(); const matColor=n=>{if(!MATCOL.has(n))MATCOL.set(n,PAL[MATCOL.size%PAL.length]);return MATCOL.get(n)};
+const MATS=new Map();
+const norm=s=>String(s??'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim();
+
+/* ====== Escena ====== */
+let renderer;
+try{renderer=new THREE.WebGLRenderer({canvas:$('c'),antialias:true});}catch(e){$('err').style.display='grid';throw e}
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+const scene=new THREE.Scene();
+const dark=matchMedia('(prefers-color-scheme:dark)').matches;
+scene.background=new THREE.Color(dark?0x14171d:0xeef1f5);
+const camera=new THREE.PerspectiveCamera(45,1,0.1,200);
+const W=OUT.x1-OUT.x0, D=OUT.y1-OUT.y0, CX=W/2, CZ=-D/2;
+const controls=new OrbitControls(camera,renderer.domElement);
+controls.enableDamping=true; controls.maxPolarAngle=Math.PI/2-0.02; controls.minDistance=1.2; controls.maxDistance=40;
+scene.add(new THREE.HemisphereLight(0xffffff,dark?0x303642:0xbfc6d2,1.1));
+const sun=new THREE.DirectionalLight(0xffffff,1.2); sun.position.set(6,12,8); scene.add(sun);
+
+const world=new THREE.Group(); scene.add(world);
+let matGroup, matSel=null, wallsGroup, racksGroup, prodGroup, labelGroup, products=[], units=[], selected=null, cats=new Map();
+
+function lx(x){return x-O[0]} function lz(y){return -(y-O[1])}
+function box(w,h,d,mat){return new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat)}
+
+function buildStatic(){
+  // piso
+  const floor=new THREE.Mesh(new THREE.PlaneGeometry(W,D),new THREE.MeshStandardMaterial({color:dark?0x232832:0xdfe3ea,roughness:.95}));
+  floor.rotation.x=-Math.PI/2; floor.position.set(CX,0,CZ); world.add(floor);
+  const grid=new THREE.GridHelper(Math.max(W,D)*1.6,Math.round(Math.max(W,D)*1.6),dark?0x3a4150:0xc2c8d3,dark?0x2b313d:0xd3d8e0);
+  grid.position.set(CX,-0.005,CZ); world.add(grid);
+  // muros
+  wallsGroup=new THREE.Group(); world.add(wallsGroup);
+  const wm=new THREE.MeshStandardMaterial({color:dark?0x8d96a8:0xc9ced8,transparent:true,opacity:.38,roughness:.9,depthWrite:false});
+  const seg=(x0,x1,y0,y1,h=WALL_H,yb=0)=>{
+    const m=box(x1-x0,h,y1-y0,wm); m.position.set(lx((x0+x1)/2),yb+h/2,lz((y0+y1)/2)); wallsGroup.add(m);
+    const e=new THREE.LineSegments(new THREE.EdgesGeometry(m.geometry),new THREE.LineBasicMaterial({color:dark?0xaab2c3:0x8a93a6}));
+    e.position.copy(m.position); wallsGroup.add(e);
+  };
+  seg(OUT.x0,OUT.x1,OUT.y0,OUT.y0+T);                       // sur
+  seg(OUT.x1-T,OUT.x1,OUT.y0,OUT.y1);                       // este
+  seg(OUT.x0,OUT.x0+T,OUT.y0,GAP_W[0]);                     // oeste (tramo sur)
+  seg(OUT.x0,OUT.x0+T,GAP_W[1],OUT.y1);                     // oeste (tramo norte)
+  seg(OUT.x0,OUT.x0+T,GAP_W[0],GAP_W[1],WALL_H-2.2,2.2);    // dintel puerta
+  seg(OUT.x0,GAP_N[0],OUT.y1-T,OUT.y1);                     // norte (izq)
+  seg(GAP_N[1],OUT.x1,OUT.y1-T,OUT.y1);                     // norte (der)
+  seg(GAP_N[0],GAP_N[1],OUT.y1-T,OUT.y1,WALL_H-2.8,2.8);    // dintel portón
+  // escritorio / herramientas (mobiliario, no estantería)
+  const dm=new THREE.MeshStandardMaterial({color:dark?0x5a6275:0x9aa3b5,roughness:.8});
+  for(const [x0,x1,y0,y1,name] of DESKS){
+    const b=box(x1-x0,0.75,y1-y0,dm); b.position.set(lx((x0+x1)/2),0.375,lz((y0+y1)/2)); world.add(b);
+    world.add(label(name,lx((x0+x1)/2),1.0,lz((y0+y1)/2),0.9,true));
+  }
+}
+
+function label(text,x,y,z,s=1,small=false,sub=''){
+  const c=document.createElement('canvas'); c.width=384; c.height=sub?132:96; const g=c.getContext('2d'), h=c.height;
+  g.fillStyle=dark?'rgba(28,32,40,.92)':'rgba(255,255,255,.94)'; g.strokeStyle=dark?'#4a5263':'#b9c0cd'; g.lineWidth=3;
+  g.beginPath(); g.roundRect(6,8,372,h-16,18); g.fill(); g.stroke();
+  g.fillStyle=dark?'#e8ebf1':'#1d2330'; g.textAlign='center'; g.textBaseline='middle';
+  g.font=`700 ${small?40:48}px system-ui,sans-serif`; g.fillText(text,192,sub?44:h/2);
+  if(sub){g.fillStyle=dark?'#aab2c3':'#5a6275'; g.font='500 30px system-ui,sans-serif'; g.fillText(sub,192,92,350)}
+  const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(c),depthTest:false,transparent:true}));
+  sp.scale.set(1.3*s,(h/384*1.3)*s,1); sp.position.set(x,y,z); sp.renderOrder=10; return sp;
+}
+
+function buildUnits(){
+  racksGroup&&world.remove(racksGroup); labelGroup&&world.remove(labelGroup);
+  matGroup&&world.remove(matGroup); matGroup=new THREE.Group(); MATS.clear();
+  racksGroup=new THREE.Group(); labelGroup=new THREE.Group(); world.add(racksGroup,labelGroup,matGroup);
+  const steel=new THREE.MeshStandardMaterial({color:dark?0x7d8aa3:0x5f6f8c,roughness:.5,metalness:.3});
+  const board=new THREE.MeshStandardMaterial({color:dark?0x9aa6bd:0x8b9ab5,roughness:.6});
+  units=RAW.map((r,i)=>{
+    const [x0,x1,y0,y1,orig,N,SP,B=0.1]=r, H=B+(N-1)*SP+0.03, w=x1-x0, d=y1-y0, axis=w>=d?'x':'z', L=axis==='x'?w:d, n=Math.max(1,Math.round(L/SLOT));
+    const zn=ZONES[orig]||[orig,orig,[orig]];
+    const u={id:'E-'+String(i+1).padStart(2,'0'),orig,zone:zn[0],zshort:zn[1],items:zn[2],x0,x1,y0,y1,axis,L,n,N,H,SP,B,cx:lx((x0+x1)/2),cz:lz((y0+y1)/2),w,d};
+    const p=0.04;
+    for(const sx of[-1,1])for(const sz of[-1,1]){
+      const post=box(p,H,p,steel); post.position.set(u.cx+sx*(w/2-p/2),H/2,u.cz+sz*(d/2-p/2)); racksGroup.add(post);
+    }
+    for(let k=0;k<N;k++){
+      const b=box(w,0.03,d,board); b.position.set(u.cx,B+k*SP,u.cz); racksGroup.add(b);
+    }
+    labelGroup.add(label(u.id,u.cx,H+0.6,u.cz,0.8,false,u.zshort));
+    // una caja por cada material que se guarda en este estante (nivel superior)
+    const bh=Math.min(0.42,SP-0.12), bd=Math.min((axis==='x'?d:w)*0.8,0.45);
+    // cajas: por defecto una por material en el nivel superior; LAYOUT permite definirlas a mano por estante
+    let specs=[];
+    if(LAYOUT[u.id]){ for(const q of LAYOUT[u.id]) for(let c=0;c<q.count;c++){ const slot=(q.to-q.from)*L/q.count; specs.push({name:q.mat,level:q.level,t:(q.from*L)+(c+0.5)*slot,bw:Math.min(slot*0.8,0.6)}) } }
+    else { const slot=L/u.items.length; u.items.forEach((name,j)=>specs.push({name,level:N,t:(j+0.5)*slot,bw:Math.min(slot*0.8,0.6)})) }
+    for(const q of specs){
+      const yy=B+(q.level-1)*SP+0.015+bh/2;
+      const m=new THREE.Mesh(axis==='x'?new THREE.BoxGeometry(q.bw,bh,bd):new THREE.BoxGeometry(bd,bh,q.bw),
+        new THREE.MeshStandardMaterial({color:matColor(q.name),roughness:.5,transparent:true,opacity:1}));
+      m.position.set(axis==='x'?lx(x0)+q.t:u.cx,yy,axis==='x'?u.cz:lz(y0)-q.t); m.userData={mat:q.name,unit:u.id}; matGroup.add(m);
+      if(!MATS.has(q.name)) MATS.set(q.name,[]); if(!MATS.get(q.name).includes(u)) MATS.get(q.name).push(u);
+    }
+    return u;
+  });
+}
+const unitById=id=>units.find(u=>u.id===id);
+function slotPos(u,lvl,pos){
+  const t=(pos-0.5)*u.L/u.n, y=u.B+(lvl-1)*u.SP+0.015;
+  return u.axis==='x'?new THREE.Vector3(lx(u.x0)+t,y,u.cz):new THREE.Vector3(u.cx,y,lz(u.y0)-t);
+}
+
+/* ====== Productos ====== */
+const warnings=[];
+function buildProducts(rows){
+  clearMat();
+  prodGroup&&world.remove(prodGroup); prodGroup=new THREE.Group(); world.add(prodGroup);
+  products=[]; cats=new Map(); warnings.length=0; selected=null; $('card').hidden=true;
+  for(const r of rows){
+    if(!cats.has(r.categoria)) cats.set(r.categoria,PAL[cats.size%PAL.length]);
+    const u=unitById(r.estante);
+    if(!u){warnings.push(`“${r.producto}”: estante ${r.estante||'(vacío)'} no existe`);products.push({...r,mesh:null});continue}
+    if(r.nivel<1||r.nivel>u.N||r.posicion<1||r.posicion>u.n){warnings.push(`“${r.producto}”: nivel/posición fuera de rango en ${u.id} (niveles 1–${u.N}, posiciones 1–${u.n})`);products.push({...r,mesh:null});continue}
+    const slotL=u.L/u.n, bh=Math.min(0.42,u.SP-0.12);
+    const same=products.filter(p=>p.mesh&&p.estante===r.estante&&p.nivel===r.nivel&&p.posicion===r.posicion).length;
+    const bw=Math.min(slotL*0.82,0.6), bd=Math.min((u.axis==='x'?u.d:u.w)*0.8,0.45);
+    const m=new THREE.Mesh(u.axis==='x'?new THREE.BoxGeometry(bw,bh,bd):new THREE.BoxGeometry(bd,bh,bw),
+      new THREE.MeshStandardMaterial({color:cats.get(r.categoria),roughness:.55,transparent:true,opacity:1}));
+    const sp=slotPos(u,r.nivel,r.posicion); m.position.set(sp.x,sp.y+bh/2+same*bh,sp.z);
+    m.userData.idx=products.length; prodGroup.add(m); products.push({...r,mesh:m,u});
+  }
+  const placed=products.filter(p=>p.mesh).length;
+  $('stat').textContent=products.length?`${products.length} productos · ${placed} ubicados · ${units.length} estantes`:`Sin productos cargados · ${units.length} estantes`;
+  $('warn').textContent=warnings.length?`⚠ ${warnings.length} producto(s) sin ubicar (ver detalle en consola)`:'';
+  if(warnings.length)console.warn(warnings.join('\n'));
+  render();
+}
+
+/* ====== CSV ====== */
+function parseCSV(text){
+  text=text.replace(/^\uFEFF/,'').replace(/\r/g,'');
+  const first=text.split('\n')[0]; const delim=(first.split(';').length>first.split(',').length)?';':',';
+  const rows=[]; let cur=[],f='',q=false;
+  for(let i=0;i<text.length;i++){
+    const ch=text[i];
+    if(q){ if(ch=='"'){ if(text[i+1]=='"'){f+='"';i++} else q=false } else f+=ch }
+    else if(ch=='"') q=true;
+    else if(ch==delim){cur.push(f);f=''}
+    else if(ch=='\n'){cur.push(f);rows.push(cur);cur=[];f=''}
+    else f+=ch;
+  }
+  if(f||cur.length){cur.push(f);rows.push(cur)}
+  return rows.filter(r=>r.some(c=>c.trim()));
+}
+const SYN={producto:['producto','nombre','descripcion','articulo'],codigo:['codigo','sku','code','cod'],categoria:['categoria','familia','grupo'],
+  estante:['estante','rack','ubicacion','anaquel'],nivel:['nivel','level','piso','fila'],posicion:['posicion','pos','position','columna'],cantidad:['cantidad','qty','stock','existencia']};
+function normShelf(v){const s=String(v||'').trim().toUpperCase(); const m=s.match(/(\d+)/); return m?'E-'+String(+m[1]).padStart(2,'0'):s}
+function rowsFromCSV(text){
+  const t=parseCSV(text); if(t.length<2) throw new Error('El archivo no tiene filas de datos');
+  const head=t[0].map(norm), col={};
+  for(const k in SYN){ col[k]=head.findIndex(h=>SYN[k].includes(h)); }
+  if(col.producto<0||col.estante<0) throw new Error('Faltan las columnas “producto” y “estante”');
+  return t.slice(1).map(r=>({
+    producto:(r[col.producto]||'').trim(), codigo:col.codigo>=0?(r[col.codigo]||'').trim():'', categoria:col.categoria>=0?((r[col.categoria]||'').trim()||'Sin categoría'):'Sin categoría',
+    estante:normShelf(r[col.estante]), nivel:parseInt(col.nivel>=0?r[col.nivel]:1)||1, posicion:parseInt(col.posicion>=0?r[col.posicion]:1)||1,
+    cantidad:col.cantidad>=0?(r[col.cantidad]||'').trim():''
+  })).filter(r=>r.producto);
+}
+
+/* ====== Búsqueda / selección ====== */
+function matches(){
+  const q=norm($('q').value); if(!q) return products;
+  return products.filter(p=>norm(p.producto+' '+p.codigo+' '+p.categoria+' '+p.estante+' '+(p.u?p.u.zone:'')).includes(q));
+}
+function matMatches(q){q=norm(q); return [...MATS.keys()].filter(n=>!q||norm(n).includes(q)||MATS.get(n).some(u=>norm(u.id).includes(q)||norm(u.zone).includes(q)))}
+function renderList(){
+  const q=$('q').value.trim(), list=matches(), box=$('results'); box.textContent='';
+  const mm=matMatches(q), items=list.slice(0,80);
+  const head=t=>{const h=document.createElement('div'); h.className='sec-h'; h.textContent=t; box.append(h)};
+  const note=t=>{const e=document.createElement('div'); e.className='note'; e.style.border=0; e.textContent=t; box.append(e)};
+  if(mm.length){
+    head('Materiales por estante');
+    for(const name of mm){
+      const us=MATS.get(name), row=document.createElement('div'); row.setAttribute('role','listitem');
+      const b=document.createElement('button'); b.type='button'; b.className='item'+(matSel&&matSel.name===name?' sel':'');
+      const d=document.createElement('i'); d.className='dot'; d.style.background=matColor(name);
+      const t=document.createElement('div'); const n=document.createElement('b'); n.textContent=name;
+      const sp=document.createElement('span'); sp.textContent=us.length===1?'1 estante':us.length+' estantes · clic para verlos todos'; t.append(n,sp); b.append(d,t);
+      b.onclick=()=>selectMat(name,us[0].id);
+      const ch=document.createElement('div'); ch.className='chips';
+      for(const u of us){const c=document.createElement('button'); c.type='button'; c.className='chip'; c.textContent=u.id; c.onclick=()=>selectMat(name,u.id); ch.append(c)}
+      row.append(b,ch); box.append(row);
+    }
+  }
+  if(items.length) head('Productos');
+  for(const p of items){
+    const b=document.createElement('button'); b.type='button'; b.className='item'+(p===selected?' sel':''); b.setAttribute('role','listitem');
+    const d=document.createElement('i'); d.className='dot'; d.style.background=cats.get(p.categoria)||'#999';
+    const t=document.createElement('div'); const n=document.createElement('b'); n.textContent=p.producto;
+    const s=document.createElement('span'); s.className='loc';
+    s.textContent=p.mesh?`${p.estante} · Nivel ${p.nivel} · Pos. ${p.posicion}`:'Sin ubicar'; if(p.codigo) s.textContent+=` · ${p.codigo}`;
+    t.append(n,s); b.append(d,t); b.onclick=()=>select(p,true); box.append(b);
+  }
+  if(!products.length) note('Aún no hay productos cargados: por ahora puedes ubicar los materiales de cada estante.');
+  else if(!items.length&&!mm.length) note('Sin resultados.');
+  else if(list.length>items.length) note(`Mostrando ${items.length} de ${list.length} productos. Afina la búsqueda.`);
+  for(const p of products){ if(!p.mesh) continue; const hit=!q||list.includes(p); p.mesh.material.opacity=hit?1:0.12; p.mesh.material.depthWrite=hit; }
+  render();
+}
+let prevSel=null;
+function select(p,fly){
+  clearMat();
+  if(prevSel&&prevSel.mesh){prevSel.mesh.scale.setScalar(1);prevSel.mesh.material.emissive.setHex(0)}
+  prevSel=p; selected=p; renderList();
+  const c=$('card');
+  if(!p||!p.mesh){c.hidden=!p; if(p){c.textContent=''; const h=document.createElement('h3'); h.textContent=p.producto; const s=document.createElement('div'); s.textContent='Este producto no tiene una ubicación válida.'; c.append(h,s)} return}
+  c.hidden=false; c.textContent='';
+  const x=document.createElement('button'); x.className='x'; x.textContent='×'; x.setAttribute('aria-label','Cerrar'); x.onclick=()=>{if(prevSel&&prevSel.mesh){prevSel.mesh.scale.setScalar(1);prevSel.mesh.material.emissive.setHex(0)}prevSel=null;selected=null;c.hidden=true;renderList()};
+  const h=document.createElement('h3'); h.textContent=p.producto;
+  const big=document.createElement('div'); big.className='big'; big.textContent=`${p.estante} · N${p.nivel} · P${p.posicion}`;
+  const m=document.createElement('div'); m.style.color='var(--mute)'; m.textContent=[p.codigo,p.categoria,p.cantidad?`Cant.: ${p.cantidad}`:''].filter(Boolean).join(' · ');
+  const z=document.createElement('div'); z.style.color='var(--mute)'; z.textContent='Zona del estante: '+p.u.zone;
+  c.append(x,h,big,m,z);
+  if(fly){const pos=p.mesh.position.clone(); flyTo(pos.clone().add(new THREE.Vector3(1.6,1.1,2.2)),pos)}
+}
+
+function clearProd(){if(prevSel&&prevSel.mesh){prevSel.mesh.scale.setScalar(1);prevSel.mesh.material.emissive.setHex(0)} prevSel=null; selected=null}
+function clearMat(){ if(!matSel) return; for(const m of matGroup.children){m.scale.setScalar(1);m.material.emissive.setHex(0);m.material.opacity=1} matSel=null }
+function selectMat(name,unitId){
+  clearProd(); clearMat();
+  const us=MATS.get(name), target=us.find(u=>u.id===unitId)||us[0];
+  for(const m of matGroup.children) if(m.userData.mat!==name) m.material.opacity=0.2;
+  matSel={name,hit:matGroup.children.filter(m=>m.userData.mat===name)};
+  const c=$('card'); c.hidden=false; c.textContent='';
+  const x=document.createElement('button'); x.className='x'; x.textContent='×'; x.setAttribute('aria-label','Cerrar'); x.onclick=()=>{clearMat(); c.hidden=true; renderList(); render()};
+  const h=document.createElement('h3'); h.textContent=name;
+  const big=document.createElement('div'); big.className='big'; big.textContent=us.map(u=>u.id).join(' · ');
+  const m=document.createElement('div'); m.style.color='var(--mute)'; m.textContent=us.length===1?'Se encuentra en este estante.':`Se encuentra en ${us.length} estantes. Vista: ${target.id}.`;
+  const z=document.createElement('div'); z.style.color='var(--mute)'; z.textContent=`Estante ${target.id}: ${target.zone}`;
+  c.append(x,h,big,m,z);
+  const pos=new THREE.Vector3(target.cx,target.H*0.65,target.cz); flyTo(pos.clone().add(new THREE.Vector3(2.8*(CAMSIDE[target.id]||1),2.4,4.2*(CAMSIDE[target.id]||1))),pos);
+  renderList(); render();
+}
+
+/* ====== Cámara ====== */
+let tween=null;
+function flyTo(pos,target){tween={t:0,p0:camera.position.clone(),t0:controls.target.clone(),p1:pos,t1:target}}
+function view3d(){flyTo(new THREE.Vector3(CX+7.5,7.5,CZ+9.5),new THREE.Vector3(CX,0.8,CZ));$('v3d').classList.add('on');$('vtop').classList.remove('on')}
+function viewTop(){flyTo(new THREE.Vector3(CX,15,CZ+0.01),new THREE.Vector3(CX,0,CZ));$('vtop').classList.add('on');$('v3d').classList.remove('on')}
+
+function resize(){const s=$('c').parentElement.getBoundingClientRect(); renderer.setSize(s.width,s.height,false); camera.aspect=s.width/Math.max(1,s.height); camera.updateProjectionMatrix()}
+function render(){needs=true}
+let needs=true;
+function loop(){
+  requestAnimationFrame(loop);
+  if(tween){tween.t=Math.min(1,tween.t+0.035); const k=tween.t<.5?2*tween.t*tween.t:1-Math.pow(-2*tween.t+2,2)/2;
+    camera.position.lerpVectors(tween.p0,tween.p1,k); controls.target.lerpVectors(tween.t0,tween.t1,k); if(tween.t>=1)tween=null; needs=true}
+  if(selected&&selected.mesh){const s=1+0.06*Math.sin(performance.now()/180); selected.mesh.scale.setScalar(s); selected.mesh.material.emissive.setHex(0x444444); needs=true}
+  if(matSel){const s=1+0.07*Math.sin(performance.now()/180); for(const m of matSel.hit){m.scale.setScalar(s); m.material.emissive.setHex(0x444444)} needs=true}
+  const changed=controls.update(); if(changed||needs){renderer.render(scene,camera); needs=false}
+}
+controls.addEventListener('change',render);
+
+/* ====== Eventos ====== */
+$('q').addEventListener('input',()=>{renderList()});
+$('q').addEventListener('keydown',e=>{if(e.key==='Enter'){const l=matches().filter(p=>p.mesh); if(l[0]) select(l[0],true); else {const mm=matMatches($('q').value); if(mm[0]) selectMat(mm[0],MATS.get(mm[0])[0].id)}}});
+$('v3d').onclick=view3d; $('vtop').onclick=viewTop;
+let matOn=true; $('vmat').onclick=()=>{matOn=!matOn; matGroup.visible=matOn; $('vmat').textContent='Cajas de materiales: '+(matOn?'sí':'no'); render()};
+let wallsOn=true; $('vwalls').onclick=()=>{wallsOn=!wallsOn; wallsGroup.visible=wallsOn; $('vwalls').textContent='Muros: '+(wallsOn?'sí':'no'); render()};
+$('csv').addEventListener('change',async e=>{
+  const f=e.target.files[0]; if(!f) return;
+  try{currentRows=rowsFromCSV(await f.text()); setLocal(true); buildProducts(currentRows); renderList(); try{localStorage.setItem('bodega3d.rows',JSON.stringify(currentRows))}catch(_){}}
+  catch(err){$('warn').textContent='⚠ '+err.message}
+  e.target.value='';
+});
+$('tpl').onclick=async()=>{try{await navigator.clipboard.writeText(TEMPLATE);$('tpl').textContent='¡Copiado!'}catch(_){$('tpl').textContent='No se pudo copiar'} setTimeout(()=>$('tpl').textContent='Copiar plantilla',1500)};
+// clic en un producto del 3D
+const ray=new THREE.Raycaster(), mp=new THREE.Vector2(); let down=null;
+renderer.domElement.addEventListener('pointerdown',e=>down=[e.clientX,e.clientY]);
+renderer.domElement.addEventListener('pointerup',e=>{
+  if(!down||Math.hypot(e.clientX-down[0],e.clientY-down[1])>4) return;
+  const r=renderer.domElement.getBoundingClientRect(); mp.set((e.clientX-r.left)/r.width*2-1,-(e.clientY-r.top)/r.height*2+1);
+  ray.setFromCamera(mp,camera); const hit=ray.intersectObjects([...prodGroup.children,...matGroup.children].filter(o=>o.visible&&matGroup.visible),false).find(h=>h.object.material.opacity>0.5);
+  if(hit){ if(hit.object.userData.mat) selectMat(hit.object.userData.mat,hit.object.userData.unit); else select(products[hit.object.userData.idx],false) }
+});
+new ResizeObserver(()=>{resize();render()}).observe($('c').parentElement);
+
+/* ====== Inicio ====== */
+let currentRows;
+buildStatic(); buildUnits();
+(function(){const b=$('legbody'); for(const u of units){const e=document.createElement('button'); e.type='button'; e.className='item'; e.style.padding='4px 6px';
+  const t=document.createElement('div'); const n=document.createElement('b'); n.textContent=`${u.id} · ${u.zone}`; const sp=document.createElement('span'); sp.textContent=`${u.N} niveles · ${u.SP} m entre niveles · ${u.n} posiciones`; t.append(n,sp); e.append(t);
+  e.onclick=()=>{const pos=new THREE.Vector3(u.cx,u.H/2,u.cz); flyTo(pos.clone().add(new THREE.Vector3(2.2*(CAMSIDE[u.id]||1),1.6,3.2*(CAMSIDE[u.id]||1))),pos)}; b.append(e)}})();
+let published=[], localOn=false;
+function setLocal(on){localOn=on; $('pub').hidden=!on; if(!on){try{localStorage.removeItem('bodega3d.rows')}catch(_){}}}
+$('pub').onclick=()=>{setLocal(false); currentRows=published; buildProducts(currentRows); renderList()};
+let saved=null; try{const s=localStorage.getItem('bodega3d.rows'); saved=s?JSON.parse(s):null}catch(_){}
+currentRows=[]; buildProducts(currentRows); renderList(); resize();
+// datos publicados: products.csv, archivo de esta misma página (se actualiza al republicar)
+(async()=>{
+  try{const r=await fetch('products.csv',{cache:'no-store'}); if(r.ok) published=rowsFromCSV(await r.text())}catch(_){}
+  if(saved&&saved.length){setLocal(true); currentRows=saved} else currentRows=published;
+  buildProducts(currentRows); renderList();
+})();
+camera.position.set(CX+7.5,7.5,CZ+9.5); controls.target.set(CX,0.8,CZ);
+loop();
+</script>
+<script type="module">const h=self.claude?.hot,$=i=>document.getElementById(i),v=e=>/checkbox|radio/.test(e.type)?e.checked:e.value,was={},t={},L=new Promise(r=>addEventListener('DOMContentLoaded',r)).then(()=>document.querySelectorAll('input,textarea,select').forEach(e=>{if(/^[cr]|-o/.test(e.type)||!/[^a-z](file|select-m.*|pass(wd|words?|code|phrase|port)?|pwd|[a-z]*(secret|token)|(api|private)[\W_]*keys?|cc(n.*)?|(credit|debit)?card(n.*)?|cv[vc]|security[\W_]*(code|num.*)|ssn|iban|pin(code)?|t?otp|(account|routing)[\W_]*n(um(ber)?|o)|one-time)[^a-z]/i.test(['',e.type,e.id,e.name,e.autocomplete,e.ariaLabel,e.placeholder,e.labels?.[0]?.textContent,''].join().replace(/[A-Z]+/g,c=>' '+c)))was[e.id]=v(e)}));let n=0;for(const x of['keydown','pointerdown'])addEventListener(x,e=>e.isTrusted&&(n=0),true);addEventListener('input',e=>{t[e.target.id]=1;h?.snapshot(()=>({_:Object.keys(t).filter(i=>i in was&&$(i)).map(i=>[i,was[i],v($(i))]),n:n+1}))},true);h?.ready(async d=>{await L;if((n=d.n|0)<9)d._?.forEach(([i,a,b])=>{const e=$(i),c=e&&v(e);if(e&&was[i]===a&&c!==b)if(b===!!b)e.click();else if(e.value=b,e.value!==b)e.value=c;else for(const x of['input','change'])e.dispatchEvent(new Event(x,{bubbles:true}))})})</script>
+</body>
+</html>
