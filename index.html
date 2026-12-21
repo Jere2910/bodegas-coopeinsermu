@@ -158,6 +158,8 @@ const dark=matchMedia('(prefers-color-scheme:dark)').matches;
 scene.background=new THREE.Color(dark?0x14171d:0xeef1f5);
 const camera=new THREE.PerspectiveCamera(45,1,0.1,200);
 const W=OUT.x1-OUT.x0, D=OUT.y1-OUT.y0, CX=W/2, CZ=-D/2;
+// edificio completo tras la ampliación: x 1297.314–1316.994, y 2023.303–2034.853
+const BX=(1297.314+1316.994)/2-O[0], BZ=-((2023.303+2034.853)/2-O[1]);
 const controls=new OrbitControls(camera,renderer.domElement);
 controls.enableDamping=true; controls.maxPolarAngle=Math.PI/2-0.02; controls.minDistance=1.2; controls.maxDistance=40;
 scene.add(new THREE.HemisphereLight(0xffffff,dark?0x303642:0xbfc6d2,1.1));
@@ -173,8 +175,8 @@ function buildStatic(){
   // piso
   const floor=new THREE.Mesh(new THREE.PlaneGeometry(W,D),new THREE.MeshStandardMaterial({color:dark?0x232832:0xdfe3ea,roughness:.95}));
   floor.rotation.x=-Math.PI/2; floor.position.set(CX,0,CZ); world.add(floor);
-  const grid=new THREE.GridHelper(Math.max(W,D)*1.6,Math.round(Math.max(W,D)*1.6),dark?0x3a4150:0xc2c8d3,dark?0x2b313d:0xd3d8e0);
-  grid.position.set(CX,-0.005,CZ); world.add(grid);
+  const grid=new THREE.GridHelper(32,32,dark?0x3a4150:0xc2c8d3,dark?0x2b313d:0xd3d8e0);
+  grid.position.set(BX,-0.005,BZ); world.add(grid);
   // muros
   wallsGroup=new THREE.Group(); world.add(wallsGroup);
   const wm=new THREE.MeshStandardMaterial({color:dark?0x8d96a8:0xc9ced8,transparent:true,opacity:.38,roughness:.9,depthWrite:false});
@@ -197,6 +199,28 @@ function buildStatic(){
     const b=box(x1-x0,0.75,y1-y0,dm); b.position.set(lx((x0+x1)/2),0.375,lz((y0+y1)/2)); world.add(b);
     world.add(label(name,lx((x0+x1)/2),1.0,lz((y0+y1)/2),0.9,true));
   }
+
+  /* ===== Ampliación (segundo plano): nuevos espacios. Ejes en coordenadas del DXF, muros de 0.15 m ===== */
+  const ht=T/2, DH=2.1; // medio espesor y altura de puertas nuevas
+  const wallV=(x,y0,y1,gaps=[])=>{let a=y0-ht; for(const [g0,g1] of gaps){seg(x-ht,x+ht,a,g0); seg(x-ht,x+ht,g0,g1,WALL_H-DH,DH); a=g1} seg(x-ht,x+ht,a,y1+ht)};
+  const wallH=(y,x0,x1,gaps=[])=>{let a=x0-ht; for(const [g0,g1] of gaps){seg(a,g0,y-ht,y+ht); seg(g0,g1,y-ht,y+ht,WALL_H-DH,DH); a=g1} seg(a,x1+ht,y-ht,y+ht)};
+  wallV(1297.389,2025.578,2030.178);                                        // oeste, espacio 3
+  wallV(1301.179,2023.378,2025.578);                                        // oeste, tramo sur
+  wallV(1301.169,2030.178,2034.778);                                        // oeste, espacio 5
+  wallV(1303.979,2023.378,2034.778,[[2027.403,2028.303],[2031.183,2032.543]]); // divisoria con 2 aberturas
+  wallV(1307.979,2030.178,2033.698);                                        // este, espacio 4
+  wallH(2023.378,1301.179,1307.979);                                        // sur
+  wallH(2025.578,1297.389,1301.179);                                        // sur, espacio 3
+  wallH(2030.178,1297.389,1307.979,[[1302.069,1303.079]]);                  // eje intermedio, con puerta
+  wallH(2034.778,1301.169,1303.979);                                        // norte, espacio 5
+  wallH(2033.698,1303.979,1307.979);                                        // norte, espacio 4
+  const fm=new THREE.MeshStandardMaterial({color:dark?0x232832:0xdfe3ea,roughness:.95});
+  for(const [x0,x1,y0,y1] of [[1297.389,1301.179,2025.578,2030.178],[1301.179,1303.979,2023.378,2030.178],[1303.979,1307.979,2023.378,2030.178],[1303.979,1307.979,2030.178,2033.698],[1301.169,1303.979,2030.178,2034.778]]){
+    const f=new THREE.Mesh(new THREE.PlaneGeometry(x1-x0,y1-y0),fm); f.rotation.x=-Math.PI/2; f.position.set(lx((x0+x1)/2),0,lz((y0+y1)/2)); world.add(f);
+  }
+  // nombres provisionales de los espacios nuevos (pendientes de definir)
+  for(const [nm,cx,cy] of [['Espacio 2',1305.979,2026.778],['Espacio 3',1300.2,2027.5],['Espacio 4',1305.979,2031.938],['Espacio 5',1302.574,2032.478]])
+    world.add(label(nm,lx(cx),0.3,lz(cy),0.8,true));
 }
 
 function label(text,x,y,z,s=1,small=false,sub=''){
@@ -385,8 +409,8 @@ function selectMat(name,unitId){
 /* ====== Cámara ====== */
 let tween=null;
 function flyTo(pos,target){tween={t:0,p0:camera.position.clone(),t0:controls.target.clone(),p1:pos,t1:target}}
-function view3d(){flyTo(new THREE.Vector3(CX+7.5,7.5,CZ+9.5),new THREE.Vector3(CX,0.8,CZ));$('v3d').classList.add('on');$('vtop').classList.remove('on')}
-function viewTop(){flyTo(new THREE.Vector3(CX,15,CZ+0.01),new THREE.Vector3(CX,0,CZ));$('vtop').classList.add('on');$('v3d').classList.remove('on')}
+function view3d(){flyTo(new THREE.Vector3(BX+9,14,BZ+17),new THREE.Vector3(BX,0.5,BZ));$('v3d').classList.add('on');$('vtop').classList.remove('on')}
+function viewTop(){flyTo(new THREE.Vector3(BX,26,BZ+0.01),new THREE.Vector3(BX,0,BZ));$('vtop').classList.add('on');$('v3d').classList.remove('on')}
 
 function resize(){const s=$('c').parentElement.getBoundingClientRect(); renderer.setSize(s.width,s.height,false); camera.aspect=s.width/Math.max(1,s.height); camera.updateProjectionMatrix()}
 function render(){needs=true}
@@ -442,7 +466,7 @@ currentRows=[]; buildProducts(currentRows); renderList(); resize();
   if(saved&&saved.length){setLocal(true); currentRows=saved} else currentRows=published;
   buildProducts(currentRows); renderList();
 })();
-camera.position.set(CX+7.5,7.5,CZ+9.5); controls.target.set(CX,0.8,CZ);
+camera.position.set(BX+9,14,BZ+17); controls.target.set(BX,0.5,BZ);
 loop();
 </script>
 <script type="module">const h=self.claude?.hot,$=i=>document.getElementById(i),v=e=>/checkbox|radio/.test(e.type)?e.checked:e.value,was={},t={},L=new Promise(r=>addEventListener('DOMContentLoaded',r)).then(()=>document.querySelectorAll('input,textarea,select').forEach(e=>{if(/^[cr]|-o/.test(e.type)||!/[^a-z](file|select-m.*|pass(wd|words?|code|phrase|port)?|pwd|[a-z]*(secret|token)|(api|private)[\W_]*keys?|cc(n.*)?|(credit|debit)?card(n.*)?|cv[vc]|security[\W_]*(code|num.*)|ssn|iban|pin(code)?|t?otp|(account|routing)[\W_]*n(um(ber)?|o)|one-time)[^a-z]/i.test(['',e.type,e.id,e.name,e.autocomplete,e.ariaLabel,e.placeholder,e.labels?.[0]?.textContent,''].join().replace(/[A-Z]+/g,c=>' '+c)))was[e.id]=v(e)}));let n=0;for(const x of['keydown','pointerdown'])addEventListener(x,e=>e.isTrusted&&(n=0),true);addEventListener('input',e=>{t[e.target.id]=1;h?.snapshot(()=>({_:Object.keys(t).filter(i=>i in was&&$(i)).map(i=>[i,was[i],v($(i))]),n:n+1}))},true);h?.ready(async d=>{await L;if((n=d.n|0)<9)d._?.forEach(([i,a,b])=>{const e=$(i),c=e&&v(e);if(e&&was[i]===a&&c!==b)if(b===!!b)e.click();else if(e.value=b,e.value!==b)e.value=c;else for(const x of['input','change'])e.dispatchEvent(new Event(x,{bubbles:true}))})})</script>
