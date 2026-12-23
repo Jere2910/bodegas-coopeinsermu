@@ -141,9 +141,16 @@ dialog::backdrop{background:rgba(8,10,30,.75)}
 </dialog>
 
 <script>
+// PEGUE AQUÍ la URL de la aplicación web de Apps Script (termina en /exec)
+const URL_SCRIPT='https://script.google.com/macros/s/AKfycbybIAV9dLrpJ5xqPZot0AN4PdUe7s7AYpLy7KikDBZydT9TkF1Nupoo2MmHO7Q68x7itQ/exec';
 (()=>{
 const $=i=>document.getElementById(i), when=t=>new Date(t).toLocaleString('es-CR');
-const ready=(async()=>{try{const c=window.claude;if(!c)return null;const db=await c.use('db'),user=await c.use('user');return db&&user?{db,id:await user.id()}:null}catch(_){return null}})();
+const listo=URL_SCRIPT.startsWith('https://');
+const api=async cuerpo=>{
+  if(!listo) throw new Error('Falta la URL');
+  const r=await fetch(URL_SCRIPT,cuerpo?{method:'POST',body:JSON.stringify(cuerpo),keepalive:true}:{});
+  const j=await r.json(); if(!j.ok) throw new Error('Rechazado'); return j;
+};
 const item=(el,title,text)=>{const d=document.createElement('div');d.className='com';const b=document.createElement('b');b.textContent=title;const p=document.createElement('div');p.textContent=text;d.append(b,p);el.append(d)};
 const w=$('welcome');let name='';
 w.addEventListener('cancel',e=>e.preventDefault());
@@ -151,45 +158,39 @@ w.addEventListener('close',()=>{if(!name)w.showModal()});
 w.showModal();
 async function enter(){
   const n=$('wn').value.trim().replace(/\s+/g,' ');
-  const k=[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(n)))].map(x=>x.toString(16).padStart(2,'0')).join('');
-  if(k==='3a2199d607660719ebf03d88ff29fa84d6ddb2a7357116164cbf7af2bafc54dd'){name='-';$('wn').value='';w.close();return}
+  const h=crypto.subtle?[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(n)))].map(x=>x.toString(16).padStart(2,'0')).join(''):'';
+  if(h==='3a2199d607660719ebf03d88ff29fa84d6ddb2a7357116164cbf7af2bafc54dd'){name='-';$('wn').value='';w.close();return}
   if(n.split(' ').length<2){$('we').textContent='Ingrese su nombre y al menos un apellido.';return}
   name=n;$('cn').value=n;w.close();
-  const s=await ready;if(!s)return;
-  try{const ref=s.db.doc('visitas/'+s.id),snap=await ref.get(),prev=snap.exists?snap.data().registros||[]:[];
-    await ref.set({registros:[...prev,{nombre:n,fecha:Date.now()}].slice(-200)})}catch(e){console.warn('No se registró el ingreso',e)}
+  api({accion:'ingreso',nombre:n}).catch(e=>console.warn('No se registró el ingreso',e));
 }
 $('wb').onclick=enter;$('wn').onkeydown=e=>{if(e.key==='Enter')enter()};
 $('irc').onclick=()=>$('coms').scrollIntoView({behavior:'smooth'});
-ready.then(s=>{
-  if(!s){$('cm').textContent='Los comentarios no están disponibles en esta vista.';$('cs').disabled=true;return}
-  s.db.collection('comentarios').orderBy('fecha','desc').limit(100).onSnapshot(q=>{
-    $('cl').textContent='';for(const d of q.docs){const c=d.data();item($('cl'),c.nombre+' · '+when(c.fecha),c.texto)}
-  },()=>{$('cm').textContent='No fue posible cargar los comentarios.'});
-});
+async function cargar(){
+  try{const j=await api();$('cl').textContent='';for(const c of j.comentarios)item($('cl'),c.nombre+' · '+when(c.fecha),c.texto)}
+  catch(_){$('cm').textContent='No fue posible cargar los comentarios.'}
+}
+cargar();
 $('cs').onclick=async()=>{
-  const s=await ready,n=$('cn').value.trim(),t=$('ct').value.trim();
-  if(!s)return;if(!n||!t){$('cm').textContent='Complete su nombre y el comentario.';return}
+  const n=$('cn').value.trim(),t=$('ct').value.trim();
+  if(!n||!t){$('cm').textContent='Complete su nombre y el comentario.';return}
   $('cs').disabled=true;
-  try{await s.db.doc('comentarios/'+Date.now()+'-'+Math.random().toString(36).slice(2,8)).set({nombre:n,texto:t,fecha:Date.now()});$('ct').value='';$('cm').textContent='Gracias por su comentario.'}
-  catch(_){$('cm').textContent='No fue posible publicar. Es posible que su acceso sea solo de lectura.'}
+  try{await api({accion:'comentario',nombre:n,texto:t});$('ct').value='';$('cm').textContent='Gracias por su comentario.';await cargar()}
+  catch(_){$('cm').textContent='No fue posible publicar el comentario.'}
   $('cs').disabled=false;
 };
 const d=$('dev');
 const lock=()=>{$('panel').hidden=true;$('lock').hidden=false;$('pw').value='';$('de').textContent='';$('vl').textContent=''};
 $('gear').onclick=()=>{lock();d.showModal()};$('dx').onclick=()=>d.close();d.addEventListener('close',lock);
-async function open(){
-  const h=[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode($('pw').value)))].map(x=>x.toString(16).padStart(2,'0')).join('');
-  if(h!=='3a2199d607660719ebf03d88ff29fa84d6ddb2a7357116164cbf7af2bafc54dd'){$('de').textContent='Contraseña incorrecta.';return}
-  $('lock').hidden=true;$('panel').hidden=false;$('de').textContent='Cargando…';
-  const s=await ready;if(!s){$('de').textContent='El registro no está disponible en esta vista.';return}
-  try{const q=await s.db.collection('visitas').get();
-    const all=q.docs.flatMap(x=>x.data().registros||[]).sort((a,b)=>b.fecha-a.fecha);
-    $('vl').textContent='';for(const r of all)item($('vl'),r.nombre,when(r.fecha));
-    $('de').textContent=all.length?all.length+' ingreso(s).':'Aún no hay ingresos registrados.';
-  }catch(_){$('de').textContent='Solo el propietario del sitio puede consultar este registro.'}
+async function abrir(){
+  $('de').textContent='Verificando…';
+  try{const j=await api({accion:'visitas',clave:$('pw').value});
+    $('lock').hidden=true;$('panel').hidden=false;$('vl').textContent='';
+    for(const r of j.visitas)item($('vl'),r.nombre,when(r.fecha));
+    $('de').textContent=j.visitas.length?j.visitas.length+' ingreso(s).':'Aún no hay ingresos registrados.';
+  }catch(_){$('de').textContent='Contraseña incorrecta o no hay conexión con el registro.'}
 }
-$('pb').onclick=open;$('pw').onkeydown=e=>{if(e.key==='Enter')open()};
+$('pb').onclick=abrir;$('pw').onkeydown=e=>{if(e.key==='Enter')abrir()};
 })();
 </script>
 <div id="guirnalda" aria-hidden="true"></div>
