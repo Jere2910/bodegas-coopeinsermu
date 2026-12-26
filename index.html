@@ -101,6 +101,16 @@ dialog::backdrop{background:rgba(8,10,30,.75)}
   .card{left:8px;right:8px;bottom:8px;max-width:none;max-height:45%;overflow:auto}
   #editor{left:0;right:0;bottom:0;width:100%;max-height:52dvh;border-radius:14px 14px 0 0;padding-bottom:calc(12px + env(safe-area-inset-bottom,0px))}
 }
+#etq{position:absolute;z-index:6;transform:translate(-50%,-100%);pointer-events:none;background:var(--panel);color:var(--ink);border:2px solid var(--acc);border-radius:8px;padding:4px 10px;font-weight:700;font-size:14px;white-space:nowrap}
+#etq[hidden],#paseoUI[hidden],#gear[hidden]{display:none}
+#mira{position:absolute;left:50%;top:50%;width:8px;height:8px;margin:-4px;border-radius:50%;background:var(--acc);border:1px solid #fff;pointer-events:none}
+#salir{position:absolute;left:10px;top:10px;z-index:6;background:var(--panel)}
+#guia{position:absolute;left:50%;top:60px;transform:translateX(-50%);width:max-content;max-width:90%;text-align:center;background:var(--panel);border-radius:20px;padding:6px 14px;font-size:13px;pointer-events:none}
+#cruz{display:grid;position:absolute;left:50%;bottom:12px;transform:translateX(-50%);grid-template-columns:repeat(3,72px);grid-auto-rows:60px;gap:6px}
+#cruz button{background:var(--panel);font-size:22px;line-height:1.1;padding:2px;border-radius:14px;touch-action:manipulation;user-select:none;-webkit-user-select:none}
+#cruz small{display:block;font-size:11px}
+#cruz [data-d=izq]{grid-column:1;grid-row:1}#cruz [data-d=w]{grid-column:2;grid-row:1}#cruz [data-d=der]{grid-column:3;grid-row:1}#cruz [data-d=s]{grid-column:2;grid-row:2}
+.stage.andando .hint,.stage.andando #c~.card{display:none}
 </style>
 <div class="app">
   <aside>
@@ -119,7 +129,7 @@ dialog::backdrop{background:rgba(8,10,30,.75)}
       <div class="row">
         <button id="v3d" class="on" type="button">Vista 3D</button>
         <button id="vtop" type="button">Planta</button>
-        <button id="vwalls" type="button">Muros: sí</button>
+        <button id="vpaseo" type="button">🚶 Recorrer</button><button id="vwalls" type="button">Muros: sí</button>
       </div>
       <div class="row" style="margin-top:8px"><button id="vmodo" type="button">Modo oscuro: no</button><button id="vnav" type="button">Navidad: sí</button></div>
       <div class="row" style="margin-top:8px"><button id="vmat" type="button">Cajas de materiales: sí</button></div>
@@ -128,6 +138,13 @@ dialog::backdrop{background:rgba(8,10,30,.75)}
   </aside>
   <div class="stage">
     <canvas id="c"></canvas>
+    <div id="etq" hidden></div>
+    <div id="paseoUI" hidden>
+      <div id="mira"></div>
+      <button id="salir" type="button">✕ Salir del recorrido</button>
+      <div id="guia">Toque el piso para ir a ese punto. Arrastre para mirar.</div>
+      <div id="cruz"><button type="button" data-d="izq" aria-label="Girar a la izquierda">↶<small>Girar</small></button><button type="button" data-d="w" aria-label="Avanzar">▲<small>Avanzar</small></button><button type="button" data-d="der" aria-label="Girar a la derecha">↷<small>Girar</small></button><button type="button" data-d="s" aria-label="Retroceder">▼<small>Atrás</small></button></div>
+    </div>
     <button id="gear" class="gear" type="button" aria-label="Opciones de desarrollador"><span aria-hidden="true">⚙️</span> <span class="txt">Opciones de desarrollador</span></button>
     <div class="hint">Arrastra para girar · rueda para acercar · clic derecho para mover</div>
     <div id="card" class="card" hidden></div>
@@ -607,20 +624,20 @@ function selectMat(name,unitId){
 
 /* ====== Cámara ====== */
 let tween=null;
-function flyTo(pos,target){tween={t:0,p0:camera.position.clone(),t0:controls.target.clone(),p1:pos,t1:target}}
+function flyTo(pos,target){if(paseo) salirPaseo(); tween={t:0,p0:camera.position.clone(),t0:controls.target.clone(),p1:pos,t1:target}}
 function view3d(){flyTo(new THREE.Vector3(BX+9,14,BZ+17),new THREE.Vector3(BX,0.5,BZ));$('v3d').classList.add('on');$('vtop').classList.remove('on')}
 function viewTop(){flyTo(new THREE.Vector3(BX,26,BZ+0.01),new THREE.Vector3(BX,0,BZ));$('vtop').classList.add('on');$('v3d').classList.remove('on')}
 
-function resize(){const s=$('c').parentElement.getBoundingClientRect(); if(!s.width||!s.height) return; renderer.setSize(s.width,s.height,false); camera.aspect=s.width/Math.max(1,s.height); camera.fov=camera.aspect<1?Math.min(78,2*Math.atan(Math.tan(Math.PI/8)/camera.aspect)*180/Math.PI):45; camera.updateProjectionMatrix()}
+function resize(){const s=$('c').parentElement.getBoundingClientRect(); if(!s.width||!s.height) return; renderer.setSize(s.width,s.height,false); camera.aspect=s.width/Math.max(1,s.height); camera.fov=camera.aspect<1?Math.min(78,2*Math.atan(Math.tan(Math.PI/8)/camera.aspect)*180/Math.PI):45; if(paseo) camera.fov=camera.aspect<1?80:68; camera.updateProjectionMatrix()}
 function render(){needs=true}
-let needs=true;
+let needs=true, paseo=null;
 function loop(){
   requestAnimationFrame(loop);
   if(tween){tween.t=Math.min(1,tween.t+0.035); const k=tween.t<.5?2*tween.t*tween.t:1-Math.pow(-2*tween.t+2,2)/2;
     camera.position.lerpVectors(tween.p0,tween.p1,k); controls.target.lerpVectors(tween.t0,tween.t1,k); if(tween.t>=1)tween=null; needs=true}
   if(selected&&selected.mesh){const s=1+0.06*Math.sin(performance.now()/180); selected.mesh.scale.setScalar(s); selected.mesh.material.emissive.setHex(0x444444); needs=true}
   if(matSel){const s=1+0.07*Math.sin(performance.now()/180); for(const m of matSel.hit){m.scale.setScalar(s); m.material.emissive.setHex(0x444444)} needs=true}
-  const changed=controls.update(); if(changed||needs){renderer.render(scene,camera); needs=false}
+  const changed=paseo?caminar():controls.update(); if(changed||needs){renderer.render(scene,camera); needs=false}
 }
 controls.addEventListener('change',render);
 
@@ -634,7 +651,7 @@ let wallsOn=true; $('vwalls').onclick=()=>{wallsOn=!wallsOn; wallsGroup.visible=
 const ray=new THREE.Raycaster(), mp=new THREE.Vector2(); let down=null;
 renderer.domElement.addEventListener('pointerdown',e=>down=[e.clientX,e.clientY]);
 renderer.domElement.addEventListener('pointerup',e=>{
-  if(!down||Math.hypot(e.clientX-down[0],e.clientY-down[1])>4) return;
+  if(paseo||!down||Math.hypot(e.clientX-down[0],e.clientY-down[1])>4) return;
   const r=renderer.domElement.getBoundingClientRect(); mp.set((e.clientX-r.left)/r.width*2-1,-(e.clientY-r.top)/r.height*2+1);
   ray.setFromCamera(mp,camera); const hit=ray.intersectObjects([...prodGroup.children,...matGroup.children].filter(o=>o.visible&&matGroup.visible),false).find(h=>h.object.material.opacity>0.5);
   if(hit){ if(hit.object.userData.mat) selectMat(hit.object.userData.mat,hit.object.userData.unit); else select(products[hit.object.userData.idx],false) }
@@ -737,6 +754,91 @@ $('ed').onclick=()=>{
 };
 $('ez').onclick=()=>{ if(cambios){cambios=false; return aviso('Hay cambios sin guardar. Pulse "Cerrar" otra vez para salir.')} $('editor').hidden=true };
 addEventListener('beforeunload',e=>{if(cambios) e.preventDefault()});
+
+// ---------- Recorrido en primera persona ----------
+const OJOS=1.65, RADIO=0.22, mira=new THREE.Raycaster();
+const choca=(p,x,z)=>p.cajas.some(b=>x>b.min.x-RADIO&&x<b.max.x+RADIO&&z>b.min.z-RADIO&&z<b.max.z+RADIO);
+function nombreDe(m){const d=m.userData; return d.mat||(products[d.idx]&&products[d.idx].producto)}
+function etiquetar(rayo,lejos){
+  const lista=[...prodGroup.children,...racksGroup.children,...(wallsOn?[wallsGroup]:[])]; if(matOn) lista.push(...matGroup.children);
+  const h=rayo.intersectObjects(lista,true).find(h=>h.object.isMesh), t=h&&h.distance<lejos&&nombreDe(h.object), e=$('etq');
+  e.hidden=!t; if(!t) return;
+  const v=h.object.position.clone(); v.y+=h.object.geometry.parameters.height/2+0.05; v.project(camera);
+  const r=renderer.domElement.getBoundingClientRect();
+  e.textContent=t; e.style.left=Math.min(r.width-60,Math.max(60,(v.x+1)/2*r.width))+'px'; e.style.top=Math.min(r.height-10,Math.max(40,(1-v.y)/2*r.height))+'px';
+}
+function caminar(){
+  const p=paseo, ahora=performance.now(), dt=Math.min(0.05,(ahora-p.t)/1000); p.t=ahora;
+  const c=camera.position;
+  if(p.giro){const paso=Math.sign(p.giro)*Math.min(Math.abs(p.giro),2.6*dt); p.yaw+=paso; p.giro-=paso}
+  if(p.meta){
+    const dx=p.meta.x-c.x, dz=p.meta.z-c.z, d=Math.hypot(dx,dz), v=Math.min(d,2.4*dt);
+    if(d<0.03) p.meta=null;
+    else{
+      const nx=c.x+dx/d*v, nz=c.z+dz/d*v, libre=!choca(p,c.x,c.z); let avanzo=false;
+      if(!libre||!choca(p,nx,c.z)){avanzo=Math.abs(nx-c.x)>0.002; c.x=nx}
+      if(!libre||!choca(p,c.x,nz)){avanzo=avanzo||Math.abs(nz-c.z)>0.002; c.z=nz}
+      if(!avanzo) p.meta=null;
+    }
+  }
+  marca.visible=!!p.meta; if(p.meta) marca.position.set(p.meta.x,0.03,p.meta.z);
+  camera.rotation.set(p.pitch,p.yaw,0,'YXZ'); camera.updateMatrixWorld();
+  mira.setFromCamera({x:0,y:0},camera); etiquetar(mira,4.5);
+  return true;
+}
+function rotulos(tapar){world.traverse(o=>{if(o.isSprite) o.material.depthTest=tapar})}
+function entrarPaseo(){
+  if(paseo) return;
+  tween=null; clearProd(); clearMat(); $('card').hidden=true;
+  const cajas=[]; world.updateMatrixWorld(true);
+  for(const g of [wallsGroup,racksGroup]){const era=g.visible; g.traverse(o=>{if(o.isMesh){const b=new THREE.Box3().setFromObject(o); if(b.min.y<1.5&&b.max.y>0.25) cajas.push(b)}}); g.visible=era}
+  paseo={cajas,yaw:-Math.PI/2,pitch:-0.05,t:performance.now(),antes:[camera.position.clone(),controls.target.clone()]};
+  const x0=OUT.x0-O[0]+0.7, z0=-((GAP_W[0]+GAP_W[1])/2-O[1]);
+  let x=x0,z=z0;
+  for(let i=1;i<200&&choca(paseo,x,z);i++){x=x0+Math.cos(i*2.4)*i*0.04; z=z0+Math.sin(i*2.4)*i*0.04}
+  controls.enabled=false; camera.position.set(x,OJOS,z); rotulos(true);
+  $('paseoUI').hidden=false; $('gear').hidden=true; document.querySelector('.stage').classList.add('andando'); document.activeElement.blur(); resize();
+}
+function salirPaseo(){
+  if(!paseo) return;
+  const [pos,obj]=paseo.antes; paseo=null; marca.visible=false;
+  camera.position.copy(pos); controls.target.copy(obj); controls.enabled=true; rotulos(false);
+  $('paseoUI').hidden=true; $('etq').hidden=true; $('gear').hidden=false; document.querySelector('.stage').classList.remove('andando'); resize(); controls.update(); render();
+}
+$('vpaseo').onclick=entrarPaseo; $('salir').onclick=salirPaseo;
+const marca=new THREE.Mesh(new THREE.RingGeometry(0.16,0.24,32),new THREE.MeshBasicMaterial({color:0x545ce0,side:THREE.DoubleSide}));
+marca.rotation.x=-Math.PI/2; marca.visible=false; scene.add(marca);
+function mover(d){
+  if(!paseo) return;
+  if(d==='izq'||d==='der'){paseo.giro=(paseo.giro||0)+(d==='izq'?1:-1)*Math.PI/4; return}
+  const largo=d==='w'?1:-1, c=camera.position;
+  paseo.meta={x:c.x-Math.sin(paseo.yaw)*largo,z:c.z-Math.cos(paseo.yaw)*largo};
+}
+for(const b of $('cruz').children) b.onclick=()=>mover(b.dataset.d);
+addEventListener('keydown',e=>{
+  if(!paseo||e.target.closest('input,textarea,select,dialog')) return;
+  if(e.key==='Escape') return salirPaseo();
+  const d={arrowup:'w',w:'w',arrowdown:'s',s:'s',arrowleft:'izq',a:'izq',arrowright:'der',d:'der'}[e.key.toLowerCase()];
+  if(d){mover(d); e.preventDefault()}
+});
+let giro=null; const lienzo=renderer.domElement; lienzo.style.touchAction='none';
+lienzo.addEventListener('pointerdown',e=>{if(paseo){giro={id:e.pointerId,x:e.clientX,y:e.clientY,ix:e.clientX,iy:e.clientY}; lienzo.setPointerCapture(e.pointerId)}});
+lienzo.addEventListener('pointermove',e=>{
+  if(paseo){ if(giro&&giro.id===e.pointerId){paseo.yaw+=(e.clientX-giro.x)*0.005; paseo.pitch=Math.max(-1.2,Math.min(1.2,paseo.pitch+(e.clientY-giro.y)*0.004)); giro.x=e.clientX; giro.y=e.clientY} return }
+  if(e.pointerType!=='mouse'||e.buttons){$('etq').hidden=true; return}
+  const r=lienzo.getBoundingClientRect(); mira.setFromCamera({x:(e.clientX-r.left)/r.width*2-1,y:-(e.clientY-r.top)/r.height*2+1},camera); etiquetar(mira,60);
+});
+lienzo.addEventListener('pointerup',e=>{
+  if(paseo&&giro&&Math.hypot(e.clientX-giro.ix,e.clientY-giro.iy)<8){
+    const r=lienzo.getBoundingClientRect(); mira.setFromCamera({x:(e.clientX-r.left)/r.width*2-1,y:-(e.clientY-r.top)/r.height*2+1},camera);
+    const punto=mira.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0,1,0),0),new THREE.Vector3());
+    if(punto) paseo.meta={x:punto.x,z:punto.z};
+  }
+  giro=null;
+}); lienzo.addEventListener('pointercancel',()=>giro=null);
+lienzo.addEventListener('pointerleave',()=>{if(!paseo) $('etq').hidden=true});
+// al cambiar de sección en el celular, se termina el recorrido
+new MutationObserver(()=>{if(document.documentElement.dataset.vista&&document.documentElement.dataset.vista!=='mapa') salirPaseo()}).observe(document.documentElement,{attributeFilter:['data-vista']});
 </script>
 <script type="module">const h=self.claude?.hot,$=i=>document.getElementById(i),v=e=>/checkbox|radio/.test(e.type)?e.checked:e.value,was={},t={},L=new Promise(r=>addEventListener('DOMContentLoaded',r)).then(()=>document.querySelectorAll('input,textarea,select').forEach(e=>{if(/^[cr]|-o/.test(e.type)||!/[^a-z](file|select-m.*|pass(wd|words?|code|phrase|port)?|pwd|[a-z]*(secret|token)|(api|private)[\W_]*keys?|cc(n.*)?|(credit|debit)?card(n.*)?|cv[vc]|security[\W_]*(code|num.*)|ssn|iban|pin(code)?|t?otp|(account|routing)[\W_]*n(um(ber)?|o)|one-time)[^a-z]/i.test(['',e.type,e.id,e.name,e.autocomplete,e.ariaLabel,e.placeholder,e.labels?.[0]?.textContent,''].join().replace(/[A-Z]+/g,c=>' '+c)))was[e.id]=v(e)}));let n=0;for(const x of['keydown','pointerdown'])addEventListener(x,e=>e.isTrusted&&(n=0),true);addEventListener('input',e=>{t[e.target.id]=1;h?.snapshot(()=>({_:Object.keys(t).filter(i=>i in was&&$(i)).map(i=>[i,was[i],v($(i))]),n:n+1}))},true);h?.ready(async d=>{await L;if((n=d.n|0)<9)d._?.forEach(([i,a,b])=>{const e=$(i),c=e&&v(e);if(e&&was[i]===a&&c!==b)if(b===!!b)e.click();else if(e.value=b,e.value!==b)e.value=c;else for(const x of['input','change'])e.dispatchEvent(new Event(x,{bubbles:true}))})})</script>
 </body>
