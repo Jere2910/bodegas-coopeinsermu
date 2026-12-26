@@ -76,6 +76,31 @@ dialog::backdrop{background:rgba(8,10,30,.75)}
 .small{font-size:12px;color:var(--mute)}
 #coms{max-width:720px;margin:0 auto;padding:28px 16px 48px}
 .com{border-top:1px solid var(--line);padding:10px 0;white-space:pre-wrap;overflow-wrap:anywhere}
+
+#barra,#menumovil{display:none}
+/* ===== Celulares: una sola vista a la vez ===== */
+@media (max-width:760px), (max-height:500px) and (pointer:coarse){
+  #barra{display:flex;gap:6px;position:fixed;left:0;right:0;top:0;z-index:15;height:52px;padding:4px 8px;background:var(--panel);border-bottom:1px solid var(--line)}
+  :root.navidad #barra{top:20px}
+  #barra button{flex:1}
+  #barra button.on{background:var(--acc);color:#fff}
+  #menumovil{position:fixed;right:8px;top:54px;z-index:16;width:min(330px,calc(100% - 16px));max-height:calc(100dvh - 90px);overflow:auto;padding:8px 0;background:var(--panel);border:1px solid var(--line);border-radius:12px;box-shadow:0 10px 30px rgba(0,0,0,.45)}
+  :root.navidad #menumovil{top:74px}
+  #menumovil.abierto{display:block}
+  .app{display:flex;flex-direction:column;height:100vh;height:100dvh;padding-top:52px}
+  :root.navidad .app{padding-top:72px}
+  .stage,aside{flex:1;min-height:0;max-height:none;border:0}
+  :root[data-vista=mapa] aside,:root[data-vista=productos] .stage,:root[data-vista=comentarios] .app,:root:not([data-vista=comentarios]) #coms{display:none}
+  aside{overflow:auto}
+  #results{flex:none;overflow:visible}
+  #coms{padding-top:84px}
+  input,select,textarea,.fld{font-size:16px!important}
+  button{min-height:42px}
+  .gear{min-width:44px;justify-content:center;font-size:18px}
+  .gear .txt,.hint{display:none}
+  .card{left:8px;right:8px;bottom:8px;max-width:none;max-height:45%;overflow:auto}
+  #editor{left:0;right:0;bottom:0;width:100%;max-height:52dvh;border-radius:14px 14px 0 0;padding-bottom:calc(12px + env(safe-area-inset-bottom,0px))}
+}
 </style>
 <div class="app">
   <aside>
@@ -103,7 +128,7 @@ dialog::backdrop{background:rgba(8,10,30,.75)}
   </aside>
   <div class="stage">
     <canvas id="c"></canvas>
-    <button id="gear" class="gear" type="button"><span aria-hidden="true">⚙️</span> Opciones de desarrollador</button>
+    <button id="gear" class="gear" type="button" aria-label="Opciones de desarrollador"><span aria-hidden="true">⚙️</span> <span class="txt">Opciones de desarrollador</span></button>
     <div class="hint">Arrastra para girar · rueda para acercar · clic derecho para mover</div>
     <div id="card" class="card" hidden></div>
     <div id="err">No se pudo iniciar el visor 3D en este navegador.</div>
@@ -235,6 +260,25 @@ aplicar(); addEventListener('load',aplicar); caer();
 })();
 </script>
 
+<nav id="barra" aria-label="Secciones">
+  <button type="button" data-ir="mapa">Mapa</button><button type="button" data-ir="productos">Productos</button><button type="button" id="bmenu" aria-expanded="false">☰ Menú</button>
+</nav>
+<div id="menumovil"></div>
+<script>
+(()=>{
+const $=i=>document.getElementById(i), r=document.documentElement, m=$('menumovil'), mq=matchMedia('(max-width:760px), (max-height:500px) and (pointer:coarse)');
+const secs=[$('v3d').closest('.sec'),$('irc').closest('.sec')], marcas=secs.map(e=>{const c=document.createComment('menu');e.before(c);return c});
+const menu=v=>{m.classList.toggle('abierto',v);$('bmenu').setAttribute('aria-expanded',v)};
+function ir(v){r.dataset.vista=v;menu(false);document.querySelectorAll('#barra [data-ir]').forEach(b=>b.classList.toggle('on',b.dataset.ir===v));scrollTo(0,0)}
+function acomodar(){menu(false);secs.forEach((e,i)=>mq.matches?m.append(e):marcas[i].after(e))}
+mq.addEventListener('change',acomodar);acomodar();ir('mapa');
+$('barra').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;b.id==='bmenu'?menu(!m.classList.contains('abierto')):ir(b.dataset.ir)});
+m.addEventListener('click',e=>{const b=e.target.closest('button');if(b&&mq.matches)ir(b.id==='irc'?'comentarios':'mapa')});
+$('results').addEventListener('click',e=>{if(mq.matches&&e.target.closest('button'))ir('mapa')});
+$('q').addEventListener('keydown',e=>{if(mq.matches&&e.key==='Enter')ir('mapa')});
+document.addEventListener('pointerdown',e=>{if(!e.target.closest('#menumovil,#bmenu'))menu(false)});
+})();
+</script>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
 <script type="module">
 import * as THREE from 'three';
@@ -567,7 +611,7 @@ function flyTo(pos,target){tween={t:0,p0:camera.position.clone(),t0:controls.tar
 function view3d(){flyTo(new THREE.Vector3(BX+9,14,BZ+17),new THREE.Vector3(BX,0.5,BZ));$('v3d').classList.add('on');$('vtop').classList.remove('on')}
 function viewTop(){flyTo(new THREE.Vector3(BX,26,BZ+0.01),new THREE.Vector3(BX,0,BZ));$('vtop').classList.add('on');$('v3d').classList.remove('on')}
 
-function resize(){const s=$('c').parentElement.getBoundingClientRect(); renderer.setSize(s.width,s.height,false); camera.aspect=s.width/Math.max(1,s.height); camera.updateProjectionMatrix()}
+function resize(){const s=$('c').parentElement.getBoundingClientRect(); if(!s.width||!s.height) return; renderer.setSize(s.width,s.height,false); camera.aspect=s.width/Math.max(1,s.height); camera.fov=camera.aspect<1?Math.min(78,2*Math.atan(Math.tan(Math.PI/8)/camera.aspect)*180/Math.PI):45; camera.updateProjectionMatrix()}
 function render(){needs=true}
 let needs=true;
 function loop(){
