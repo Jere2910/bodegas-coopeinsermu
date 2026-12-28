@@ -55,7 +55,7 @@ button.on{background:var(--acc);color:#fff;border-color:var(--acc)}
 .note details summary{cursor:pointer}
 .note code{background:var(--bg);padding:1px 4px;border-radius:4px}
 .warn{color:#ffbf7a;font-size:12px;padding:0 16px 6px}
-.stage{position:relative;min-width:0;min-height:0}
+.stage{position:relative;min-width:0;min-height:0;overflow:hidden}
 #c{position:absolute;inset:0;width:100%;height:100%;display:block}
 .card{position:absolute;left:14px;bottom:14px;max-width:min(360px,calc(100% - 28px));background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 14px;box-shadow:0 4px 16px rgba(0,0,0,.12)}
 .card[hidden]{display:none}
@@ -158,6 +158,18 @@ aside #vmodo,aside #vnav{order:2}
 aside #irc{min-height:34px;padding:6px 12px;font-size:13px}
 aside .sec:has(#irc){padding-bottom:10px}
 @media (min-width:761px){aside{min-height:0;overflow-y:auto}}
+
+/* bienvenida: el logo se ajusta para que no aparezca barra si todo cabe */
+#welcome[open]{display:flex;flex-direction:column;max-height:calc(100dvh - 16px)}
+#welcome .logo{flex:0 1 auto;min-height:70px;max-height:30dvh}
+#welcome .dlg{flex:0 0 auto;padding:14px 20px}
+/* panel desplegable (computadora) */
+#plegar{position:absolute;left:12px;top:10px;z-index:7;width:44px;height:44px;padding:0 11px;display:flex;flex-direction:column;justify-content:center;gap:5px;border-radius:50%;background:#10155f;border:1.5px solid #fff}
+#plegar i{display:block;height:2.5px;border-radius:2px;background:#fff}
+#burbuja,#salir{left:66px}
+:root.sin-panel .app{grid-template-columns:1fr}
+:root.sin-panel aside{display:none}
+@media (max-width:760px), (max-height:500px) and (pointer:coarse){#plegar{display:none}#salir{left:10px}:root.sin-panel aside{display:flex}:root.sin-panel[data-vista=mapa] aside{display:none}}
 </style>
 <div class="app">
   <aside>
@@ -185,6 +197,7 @@ aside .sec:has(#irc){padding-bottom:10px}
   </aside>
   <div class="stage">
     <canvas id="c"></canvas>
+    <button id="plegar" type="button" aria-label="Mostrar u ocultar productos y botones" aria-expanded="true"><i></i><i></i><i></i></button>
     <div id="burbuja" hidden><button id="bx" type="button" aria-label="Cerrar comentarios">×</button><b id="bn"></b><p id="bt"></p></div>
     <div id="etq" hidden></div>
     <div id="paseoUI" hidden>
@@ -682,14 +695,28 @@ function select(p,fly){
   const m=document.createElement('div'); m.style.color='var(--mute)'; m.textContent=[p.codigo,p.categoria,p.cantidad?`Cant.: ${p.cantidad}`:''].filter(Boolean).join(' · ');
   const z=document.createElement('div'); z.style.color='var(--mute)'; z.textContent='Zona del estante: '+p.u.zone;
   c.append(x,h,big,m,z);
-  if(fly){const pos=p.mesh.position.clone(); flyTo(pos.clone().add(new THREE.Vector3(1.6,1.1,2.2)),pos)}
+  if(fly&&yaSeVe([p.mesh])) tween=null; else if(fly){const pos=p.mesh.position.clone(); flyTo(pos.clone().add(new THREE.Vector3(1.6,1.1,2.2)),pos)}
 }
 
 function clearProd(){if(prevSel&&prevSel.mesh){prevSel.mesh.scale.setScalar(1);prevSel.mesh.material.emissive.setHex(0)} prevSel=null; selected=null}
 function clearMat(){ if(!matSel) return; for(const m of matGroup.children){m.scale.setScalar(1);m.material.emissive.setHex(0);m.material.opacity=1} matSel=null }
+// ¿alguna de estas cajas ya está cerca, dentro del encuadre y sin nada delante?
+function yaSeVe(cajas){
+  camera.updateMatrixWorld();
+  const obst=[...matGroup.children,...prodGroup.children,...racksGroup.children,...(wallsOn?[wallsGroup]:[])], r=new THREE.Raycaster();
+  return cajas.find(m=>{
+    const p=m.position.clone().project(camera), d=camera.position.distanceTo(m.position);
+    if(d>6.5||p.z>1||Math.abs(p.x)>0.85||p.y>0.85||p.y<-0.6) return false;
+    r.set(camera.position,m.position.clone().sub(camera.position).normalize());
+    const h=r.intersectObjects(obst,true).find(h=>h.object.isMesh&&h.object.material.opacity>0.3);
+    return !h||h.object===m||h.distance>d-0.35;
+  });
+}
 function selectMat(name,unitId){
   clearProd(); clearMat();
-  const us=MATS.get(name), target=us.find(u=>u.id===unitId)||us[0];
+  const us=MATS.get(name);
+  const visible=matOn&&yaSeVe(matGroup.children.filter(m=>m.userData.mat===name&&(!unitId||m.userData.unit===unitId)));
+  const target=us.find(u=>u.id===(visible?visible.userData.unit:unitId))||us[0];
   for(const m of matGroup.children) if(m.userData.mat!==name) m.material.opacity=0.2;
   matSel={name,hit:matGroup.children.filter(m=>m.userData.mat===name)};
   const c=$('card'); c.hidden=false; c.textContent='';
@@ -699,7 +726,7 @@ function selectMat(name,unitId){
   const m=document.createElement('div'); m.style.color='var(--mute)'; m.textContent=us.length===1?'Se encuentra en este estante.':`Se encuentra en ${us.length} estantes. Vista: ${target.id}.`;
   const z=document.createElement('div'); z.style.color='var(--mute)'; z.textContent=`Estante ${target.id}: ${target.zone}`;
   c.append(x,h,big,m,z);
-  const pos=new THREE.Vector3(target.cx,target.H*0.65,target.cz); flyTo(pos.clone().add(new THREE.Vector3(2.8*(CAMSIDE[target.id]||1),2.4,4.2*(CAMSIDE[target.id]||1))),pos);
+  const pos=new THREE.Vector3(target.cx,target.H*0.65,target.cz); if(visible) tween=null; else flyTo(pos.clone().add(new THREE.Vector3(2.8*(CAMSIDE[target.id]||1),2.4,4.2*(CAMSIDE[target.id]||1))),pos);
   renderList(); render();
 }
 
@@ -709,7 +736,7 @@ function flyTo(pos,target){if(paseo) salirPaseo(); tween={t:0,p0:camera.position
 function view3d(){flyTo(new THREE.Vector3(BX+9,14,BZ+17),new THREE.Vector3(BX,0.5,BZ));$('v3d').classList.add('on');$('vtop').classList.remove('on')}
 function viewTop(){flyTo(new THREE.Vector3(BX,26,BZ+0.01),new THREE.Vector3(BX,0,BZ));$('vtop').classList.add('on');$('v3d').classList.remove('on')}
 
-function resize(){const s=$('c').parentElement.getBoundingClientRect(); if(!s.width||!s.height) return; renderer.setSize(s.width,s.height,false); camera.aspect=s.width/Math.max(1,s.height); camera.fov=camera.aspect<1?Math.min(78,2*Math.atan(Math.tan(Math.PI/8)/camera.aspect)*180/Math.PI):45; if(paseo) camera.fov=camera.aspect<1?80:68; camera.updateProjectionMatrix()}
+function resize(){const s=$('c').parentElement.getBoundingClientRect(); if(!s.width||!s.height) return; const antes=renderer.getSize(new THREE.Vector2()); if(Math.abs(antes.x-s.width)<1&&Math.abs(antes.y-s.height)<1&&!!paseo===resize.paseo) return; resize.paseo=!!paseo; renderer.setSize(s.width,s.height,false); camera.aspect=s.width/Math.max(1,s.height); camera.fov=camera.aspect<1?Math.min(78,2*Math.atan(Math.tan(Math.PI/8)/camera.aspect)*180/Math.PI):45; if(paseo) camera.fov=camera.aspect<1?80:68; camera.updateProjectionMatrix(); renderer.render(scene,camera)}
 function render(){needs=true}
 let needs=true, paseo=null;
 function loop(){
@@ -847,7 +874,7 @@ function etiquetar(rayo,lejos){
   e.hidden=!t; if(!t) return;
   const v=h.object.position.clone(); v.y+=h.object.geometry.parameters.height/2+0.05; v.project(camera);
   const r=renderer.domElement.getBoundingClientRect();
-  e.textContent=t; e.style.left=Math.min(r.width-60,Math.max(60,(v.x+1)/2*r.width))+'px'; e.style.top=Math.min(r.height-10,Math.max(40,(1-v.y)/2*r.height))+'px';
+  e.textContent=t; const medio=e.offsetWidth/2+4; e.style.left=Math.min(r.width-medio,Math.max(medio,(v.x+1)/2*r.width))+'px'; e.style.top=Math.min(r.height-10,Math.max(40,(1-v.y)/2*r.height))+'px';
 }
 function caminar(){
   const p=paseo, ahora=performance.now(), dt=Math.min(0.05,(ahora-p.t)/1000); p.t=ahora;
@@ -855,7 +882,8 @@ function caminar(){
   if(p.giro){const paso=Math.sign(p.giro)*Math.min(Math.abs(p.giro),2.6*dt); p.yaw+=paso; p.giro-=paso}
   if(p.meta){
     const dx=p.meta.x-c.x, dz=p.meta.z-c.z, d=Math.hypot(dx,dz), v=Math.min(d,2.4*dt);
-    if(d<0.03) p.meta=null;
+    if(p.mirar&&d>0.3){let g=Math.atan2(-dx,-dz)-p.yaw; g=Math.atan2(Math.sin(g),Math.cos(g)); p.yaw+=Math.sign(g)*Math.min(Math.abs(g),2.8*dt)}
+    if(d<0.03) p.meta=(p.ruta&&p.ruta.shift())||null;
     else{
       const nx=c.x+dx/d*v, nz=c.z+dz/d*v, libre=!choca(p,c.x,c.z); let avanzo=false;
       if(!libre||!choca(p,nx,c.z)){avanzo=Math.abs(nx-c.x)>0.002; c.x=nx}
@@ -863,7 +891,7 @@ function caminar(){
       if(!avanzo) p.meta=null;
     }
   }
-  marca.visible=!!p.meta; if(p.meta) marca.position.set(p.meta.x,0.03,p.meta.z);
+  marca.visible=!!p.meta; if(p.meta){const f=p.fin||p.meta; marca.position.set(f.x,0.03,f.z)}
   camera.rotation.set(p.pitch,p.yaw,0,'YXZ'); camera.updateMatrixWorld();
   mira.setFromCamera({x:0,y:0},camera); etiquetar(mira,4.5);
   return true;
@@ -887,11 +915,54 @@ function salirPaseo(){
   camera.position.copy(pos); controls.target.copy(obj); controls.enabled=true; rotulos(false);
   $('paseoUI').hidden=true; $('etq').hidden=true; $('gear').hidden=false; document.querySelector('.stage').classList.remove('andando'); resize(); controls.update(); render();
 }
+$('plegar').onclick=()=>{const oculto=document.documentElement.classList.toggle('sin-panel'); $('plegar').setAttribute('aria-expanded',!oculto); resize(); render()};
 $('vpaseo').onclick=entrarPaseo; $('salir').onclick=salirPaseo;
 const marca=new THREE.Mesh(new THREE.RingGeometry(0.16,0.24,32),new THREE.MeshBasicMaterial({color:0x545ce0,side:THREE.DoubleSide}));
 marca.rotation.x=-Math.PI/2; marca.visible=false; scene.add(marca);
+const PASO=0.12;
+function libreEntre(p,a,b){const n=Math.ceil(Math.hypot(b.x-a.x,b.z-a.z)/0.04); for(let i=1;i<=n;i++) if(choca(p,a.x+(b.x-a.x)*i/n,a.z+(b.z-a.z)*i/n)) return false; return true}
+function buscarRuta(p,ini,fin){
+  if(libreEntre(p,ini,fin)) return [fin];
+  if(!p.red){
+    const x0=Math.min(...p.cajas.map(b=>b.min.x))-1, z0=Math.min(...p.cajas.map(b=>b.min.z))-1;
+    const an=Math.ceil((Math.max(...p.cajas.map(b=>b.max.x))+1-x0)/PASO), al=Math.ceil((Math.max(...p.cajas.map(b=>b.max.z))+1-z0)/PASO);
+    const muro=new Uint8Array(an*al); for(let j=0;j<al;j++) for(let i=0;i<an;i++) muro[j*an+i]=choca(p,x0+i*PASO,z0+j*PASO)?1:0;
+    p.red={x0,z0,an,al,muro};
+  }
+  const {x0,z0,an,al,muro}=p.red, punto=k=>({x:x0+(k%an)*PASO,z:z0+Math.floor(k/an)*PASO});
+  const falta=k=>{const q=punto(k); return Math.hypot(q.x-fin.x,q.z-fin.z)};
+  // salida: la celda libre más cercana a la posición actual
+  const ci=Math.round((ini.x-x0)/PASO), cj=Math.round((ini.z-z0)/PASO); let origen=-1;
+  for(let r=0;r<5&&origen<0;r++) for(let dj=-r;dj<=r&&origen<0;dj++) for(let di=-r;di<=r;di++){const k=(cj+dj)*an+ci+di; if(muro[k]===0&&libreEntre(p,ini,punto(k))){origen=k;break}}
+  if(origen<0) return [fin];
+  const costo=new Map([[origen,0]]), de=new Map(), abiertos=[[falta(origen),origen]], vistos=new Set(); let mejor=origen;
+  const meter=e=>{let i=abiertos.push(e)-1; while(i){const m=(i-1)>>1; if(abiertos[m][0]<=e[0]) break; abiertos[i]=abiertos[m]; i=m} abiertos[i]=e};
+  const sacar=()=>{const top=abiertos[0], e=abiertos.pop(); if(abiertos.length){let i=0; for(;;){let h=2*i+1; if(h>=abiertos.length) break; if(h+1<abiertos.length&&abiertos[h+1][0]<abiertos[h][0]) h++; if(abiertos[h][0]>=e[0]) break; abiertos[i]=abiertos[h]; i=h} abiertos[i]=e} return top};
+  while(abiertos.length){
+    const k=sacar()[1]; if(vistos.has(k)) continue; vistos.add(k);
+    if(falta(k)<falta(mejor)) mejor=k;
+    if(falta(k)<PASO) break;
+    const i=k%an, j=Math.floor(k/an);
+    for(let dj=-1;dj<=1;dj++) for(let di=-1;di<=1;di++){
+      const ni=i+di, nj=j+dj, n=nj*an+ni;
+      if((!di&&!dj)||ni<0||nj<0||ni>=an||nj>=al||muro[n]||(di&&dj&&(muro[j*an+ni]||muro[nj*an+i]))) continue;
+      const g=costo.get(k)+Math.hypot(di,dj)*PASO;
+      if(g<(costo.get(n)??Infinity)){costo.set(n,g); de.set(n,k); meter([g+falta(n),n])}
+    }
+  }
+  const camino=[]; for(let k=mejor;k!==undefined;k=de.get(k)) camino.unshift(punto(k));
+  if(!choca(p,fin.x,fin.z)&&libreEntre(p,camino[camino.length-1],fin)) camino.push(fin);
+  const corto=[]; let a=ini, i=0; // recorta esquinas innecesarias
+  while(i<camino.length){let j=camino.length-1; while(j>i&&!libreEntre(p,a,camino[j])) j--; a=camino[j]; corto.push(a); i=j+1}
+  return corto;
+}
+function irA(fin){
+  const ruta=buscarRuta(paseo,{x:camera.position.x,z:camera.position.z},fin);
+  paseo.fin=ruta[ruta.length-1]; paseo.meta=ruta.shift(); paseo.ruta=ruta; paseo.mirar=true;
+}
 function mover(d){
   if(!paseo) return;
+  paseo.ruta=[]; paseo.fin=null; paseo.mirar=false;
   if(d==='izq'||d==='der'){paseo.giro=(paseo.giro||0)+(d==='izq'?1:-1)*Math.PI/4; return}
   const largo=d==='w'?1:-1, c=camera.position;
   paseo.meta={x:c.x-Math.sin(paseo.yaw)*largo,z:c.z-Math.cos(paseo.yaw)*largo};
@@ -906,7 +977,7 @@ addEventListener('keydown',e=>{
 let giro=null; const lienzo=renderer.domElement; lienzo.style.touchAction='none';
 lienzo.addEventListener('pointerdown',e=>{if(paseo){giro={id:e.pointerId,x:e.clientX,y:e.clientY,ix:e.clientX,iy:e.clientY}; lienzo.setPointerCapture(e.pointerId)}});
 lienzo.addEventListener('pointermove',e=>{
-  if(paseo){ if(giro&&giro.id===e.pointerId){paseo.yaw+=(e.clientX-giro.x)*0.005; paseo.pitch=Math.max(-1.2,Math.min(1.2,paseo.pitch+(e.clientY-giro.y)*0.004)); giro.x=e.clientX; giro.y=e.clientY} return }
+  if(paseo){ if(giro&&giro.id===e.pointerId){if(Math.hypot(e.clientX-giro.ix,e.clientY-giro.iy)>8) paseo.mirar=false; paseo.yaw+=(e.clientX-giro.x)*0.005; paseo.pitch=Math.max(-1.2,Math.min(1.2,paseo.pitch+(e.clientY-giro.y)*0.004)); giro.x=e.clientX; giro.y=e.clientY} return }
   if(e.pointerType!=='mouse'||e.buttons){$('etq').hidden=true; return}
   const r=lienzo.getBoundingClientRect(); mira.setFromCamera({x:(e.clientX-r.left)/r.width*2-1,y:-(e.clientY-r.top)/r.height*2+1},camera); etiquetar(mira,60);
 });
@@ -914,7 +985,7 @@ lienzo.addEventListener('pointerup',e=>{
   if(paseo&&giro&&Math.hypot(e.clientX-giro.ix,e.clientY-giro.iy)<8){
     const r=lienzo.getBoundingClientRect(); mira.setFromCamera({x:(e.clientX-r.left)/r.width*2-1,y:-(e.clientY-r.top)/r.height*2+1},camera);
     const punto=mira.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0,1,0),0),new THREE.Vector3());
-    if(punto) paseo.meta={x:punto.x,z:punto.z};
+    if(punto) irA({x:punto.x,z:punto.z});
   }
   giro=null;
 }); lienzo.addEventListener('pointercancel',()=>giro=null);
