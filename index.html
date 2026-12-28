@@ -2,6 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@500;700&display=swap">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Bodega 3D – Ubicación de productos</title>
 <meta name="claude:search" content="Visor 3D interactivo de una bodega construida a partir de un plano de AutoCAD. Permite buscar un producto y ver en qué estante, nivel y posición está, con la cámara volando hasta él. Se pueden cargar listas de productos en CSV. Parecido a un gemelo digital o mapa de almacén.">
@@ -9,7 +10,7 @@
 :root{color-scheme:dark;--bg:#15144a;--panel:#1c1b6c;--ink:#f4f5ff;--mute:#bfc2ee;--line:#383a9c;--acc:#545ce0}
 :root[data-modo=oscuro]{--bg:#0b0b2a;--panel:#141448;--line:#2b2c78}
 *{box-sizing:border-box}
-body{margin:0;font:14px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--ink)}
+body{margin:0;font:500 14px/1.45 Gotham,'Gotham Medium',Montserrat,system-ui,sans-serif;background:var(--bg);color:var(--ink)}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 .hint{color:#4a4c78}
 :root[data-modo=oscuro] .hint{color:#bfc2ee}
@@ -111,6 +112,52 @@ dialog::backdrop{background:rgba(8,10,30,.75)}
 #cruz small{display:block;font-size:11px}
 #cruz [data-d=izq]{grid-column:1;grid-row:1}#cruz [data-d=w]{grid-column:2;grid-row:1}#cruz [data-d=der]{grid-column:3;grid-row:1}#cruz [data-d=s]{grid-column:2;grid-row:2}
 .stage.andando .hint,.stage.andando #c~.card{display:none}
+
+body,button,input,select,textarea,dialog{font-family:Gotham,'Gotham Medium',Montserrat,system-ui,sans-serif;font-weight:500}
+#irc{background:#8fd3ff!important;border-color:#8fd3ff!important;color:#15144a!important;font-weight:700}
+:root:not(.ver-coms):not([data-vista=comentarios]) #coms{display:none}
+#burbuja{position:absolute;left:14px;top:12px;z-index:5;width:min(280px,45%);padding:10px 34px 10px 14px;background:var(--panel);color:var(--ink);border:2px solid #8fd3ff;border-radius:16px 16px 16px 4px;box-shadow:0 6px 18px rgba(0,0,0,.3);overflow-wrap:anywhere}
+#burbuja[hidden],.stage.andando #burbuja{display:none}
+#burbuja p{margin:2px 0 0;font-size:13px;display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden}
+#bx{position:absolute;right:4px;top:4px;border:0;background:none;color:inherit;font-size:18px;line-height:1;padding:4px 7px;min-height:0}
+@media (max-width:760px), (max-height:500px) and (pointer:coarse){#burbuja,#volver{display:none}}
+
+/* ===== Botones en píldora y paleta blanco + azul ===== */
+:root{color-scheme:light;--bg:#eceefa;--panel:#ffffff;--ink:#10155f;--mute:#555a8c;--line:#d5d8f0;--acc:#10155f;--sobre:#ffffff;--suave:#eceefa}
+:root[data-modo=oscuro]{color-scheme:dark;--bg:#0b0e40;--panel:#141866;--ink:#ffffff;--mute:#c3c6ee;--line:#3a3f9a;--acc:#ffffff;--sobre:#10155f;--suave:#262c8a}
+button,.btn,.chip{border-radius:999px;border:1.5px solid transparent;background:var(--suave);color:var(--ink);padding:9px 16px;transition:background .2s,color .2s,transform .1s}
+button:hover,.btn:hover{border-color:var(--acc)}
+button:active{transform:scale(.97)}
+button.on,.pri,#barra button.on{background:var(--acc);color:var(--sobre);border-color:var(--acc)}
+.chip{padding:3px 12px}
+.item{border-radius:14px;background:transparent}
+.item:hover,.item.sel{background:var(--suave)}
+#v3d,#vpaseo,#ex,#ez,#dx,#salir,#volver{background:var(--panel);border-color:var(--acc)}
+#v3d.on{background:var(--acc)}
+.gear{background:var(--acc);color:var(--sobre)}
+#cruz button{width:68px;height:68px;justify-self:center;border-radius:50%;padding:0;background:var(--acc);color:var(--sobre);box-shadow:0 3px 10px rgba(0,0,0,.3)}
+#cruz{grid-auto-rows:68px}
+.fld,input[type=search],#q{border-radius:14px}
+.warn,#warn{color:#9a4d00}
+:root[data-modo=oscuro] .warn,:root[data-modo=oscuro] #warn{color:#ffbf7a}
+:root:not([data-modo=oscuro]) .hint{color:#10155f}
+.card .x{background:transparent;border-color:transparent;padding:2px 8px}
+dialog,.card,#editor,#menumovil{border-radius:22px}
+
+/* ===== Panel lateral: la lista ocupa el espacio libre y los botones van compactos ===== */
+aside .head{padding:12px 14px 4px}
+aside .sec{padding:5px 14px}
+aside #q{padding:8px 12px}
+aside #results{flex:1 1 0;min-height:120px;margin:2px 6px;border-bottom:1px solid var(--line)}
+aside .sec:has(#v3d){display:grid;grid-template-columns:repeat(6,1fr);gap:6px;border-top:1px solid var(--line);padding-top:10px}
+aside .sec:has(#v3d) .row{display:contents}
+aside .sec:has(#v3d) button{grid-column:span 3;min-height:32px;padding:5px 6px;font-size:12px;white-space:nowrap}
+aside .sec:has(#v3d) :is(#v3d,#vtop,#vpaseo){grid-column:span 2}
+aside #vwalls,aside #vmat{order:1}
+aside #vmodo,aside #vnav{order:2}
+aside #irc{min-height:34px;padding:6px 12px;font-size:13px}
+aside .sec:has(#irc){padding-bottom:10px}
+@media (min-width:761px){aside{min-height:0;overflow-y:auto}}
 </style>
 <div class="app">
   <aside>
@@ -138,6 +185,7 @@ dialog::backdrop{background:rgba(8,10,30,.75)}
   </aside>
   <div class="stage">
     <canvas id="c"></canvas>
+    <div id="burbuja" hidden><button id="bx" type="button" aria-label="Cerrar comentarios">×</button><b id="bn"></b><p id="bt"></p></div>
     <div id="etq" hidden></div>
     <div id="paseoUI" hidden>
       <div id="mira"></div>
@@ -153,6 +201,7 @@ dialog::backdrop{background:rgba(8,10,30,.75)}
 </div>
 
 <section id="coms">
+  <button id="volver" type="button">↑ Volver al visor</button>
   <h2>Comentarios</h2>
   <p class="small">Sus observaciones y críticas constructivas nos ayudan a mejorar. Los comentarios son visibles para quienes tengan acceso al sitio.</p>
   <input id="cn" class="fld" maxlength="80" placeholder="Nombre completo" aria-label="Nombre completo">
@@ -221,7 +270,19 @@ async function enter(){
   api({accion:'ingreso',nombre:n}).catch(e=>console.warn('No se registró el ingreso',e));
 }
 $('wb').onclick=enter;$('wn').onkeydown=e=>{if(e.key==='Enter')enter()};
-$('irc').onclick=()=>$('coms').scrollIntoView({behavior:'smooth'});
+const raiz=document.documentElement; let bajo=false;
+$('irc').onclick=()=>{raiz.classList.add('ver-coms');bajo=false;$('coms').scrollIntoView({behavior:'smooth'})};
+addEventListener('scroll',()=>{if(scrollY>60)bajo=true;else if(bajo&&scrollY<2){bajo=false;raiz.classList.remove('ver-coms')}},{passive:true});
+$('volver').onclick=()=>scrollTo({top:0,behavior:'smooth'});
+// burbuja: alterna los comentarios publicados (solo en computadora)
+let turno=0, cerrada=false;
+function burbuja(){
+  const c=$('cl').children, b=$('burbuja'); b.hidden=cerrada||!c.length; if(b.hidden) return;
+  const d=c[turno%=c.length]; $('bn').textContent=d.children[0].textContent.split(' · ')[0]; $('bt').textContent=d.children[1].textContent;
+}
+new MutationObserver(burbuja).observe($('cl'),{childList:true});
+setInterval(()=>{if(!$('burbuja').matches(':hover')){turno++;burbuja()}},6000);
+$('bx').onclick=()=>{cerrada=true;burbuja()};
 async function cargar(){
   try{const j=await api();$('cl').textContent='';for(const c of j.comentarios)item($('cl'),c.nombre+' · '+when(c.fecha),c.texto)}
   catch(_){$('cm').textContent='No fue posible cargar los comentarios.'}
@@ -380,6 +441,26 @@ const world=new THREE.Group(); scene.add(world);
 let matGroup, matSel=null, wallsGroup, racksGroup, prodGroup, labelGroup, products=[], units=[], selected=null, cats=new Map();
 
 function lx(x){return x-O[0]} function lz(y){return -(y-O[1])}
+// caja de cartón abierta: una sola malla, con la etiqueta y el contenido en el color del producto
+function cajaAbierta(w,h,d,color){
+  const pos=[], nor=[], col=[];
+  const pieza=(sx,sy,sz,c,x,y,z,rx=0,rz=0)=>{
+    const g=new THREE.BoxGeometry(sx,sy,sz).toNonIndexed(); if(rx) g.rotateX(rx); if(rz) g.rotateZ(rz); g.translate(x,y,z);
+    pos.push(...g.attributes.position.array); nor.push(...g.attributes.normal.array);
+    const k=new THREE.Color(c); for(let i=0;i<g.attributes.position.count;i++) col.push(k.r,k.g,k.b); g.dispose();
+  };
+  const carton='#b58653', tapa='#cda06b', t=0.012, a=0.6, l=Math.min(w,d)*0.3, fx=l/2*Math.cos(a), fy=h/2+l/2*Math.sin(a);
+  pieza(w,t,d,carton,0,-h/2+t/2,0);
+  for(const s of [-1,1]){
+    pieza(w,h,t,carton,0,0,s*(d/2-t/2)); pieza(t,h,d-2*t,carton,s*(w/2-t/2),0,0);
+    pieza(w*0.96,t,l,tapa,0,fy,s*(d/2+fx),-s*a,0); pieza(l,t,d*0.96,tapa,s*(w/2+fx),fy,0,0,s*a);
+    pieza(w*0.62,h*0.4,0.004,color,0,-h*0.05,s*(d/2+0.002)); pieza(0.004,h*0.4,d*0.62,color,s*(w/2+0.002),-h*0.05,0);
+  }
+  pieza(w-2*t,h*0.62,d-2*t,color,0,-h*0.17,0);
+  const g=new THREE.BufferGeometry();
+  g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3)); g.setAttribute('normal',new THREE.Float32BufferAttribute(nor,3)); g.setAttribute('color',new THREE.Float32BufferAttribute(col,3));
+  g.parameters={width:w,height:h,depth:d}; return g;
+}
 function box(w,h,d,mat){return new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat)}
 
 function buildStatic(){
@@ -440,8 +521,8 @@ function label(text,x,y,z,s=1,small=false,sub=''){
   g.fillStyle=dark?'rgba(28,32,40,.92)':'rgba(255,255,255,.94)'; g.strokeStyle=dark?'#4a5263':'#b9c0cd'; g.lineWidth=3;
   g.beginPath(); g.roundRect(6,8,372,h-16,18); g.fill(); g.stroke();
   g.fillStyle=dark?'#e8ebf1':'#1d2330'; g.textAlign='center'; g.textBaseline='middle';
-  g.font=`700 ${small?40:48}px system-ui,sans-serif`; g.fillText(text,192,sub?44:h/2);
-  if(sub){g.fillStyle=dark?'#aab2c3':'#5a6275'; g.font='500 30px system-ui,sans-serif'; g.fillText(sub,192,92,350)}
+  g.font=`700 ${small?40:48}px Gotham,Montserrat,system-ui,sans-serif`; g.fillText(text,192,sub?44:h/2);
+  if(sub){g.fillStyle=dark?'#aab2c3':'#5a6275'; g.font='500 30px Gotham,"Gotham Medium",Montserrat,system-ui,sans-serif'; g.fillText(sub,192,92,350)}
   const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(c),depthTest:false,transparent:true}));
   sp.scale.set(1.3*s,(h/384*1.3)*s,1); sp.position.set(x,y,z); sp.renderOrder=10; return sp;
 }
@@ -475,8 +556,8 @@ function buildUnits(){
     for(const q of ESTADO.grupos) if(q.est===u.id) for(let c=0;c<q.cant;c++){ const slot=q.parte*L/q.cant; specs.push({name:q.mat,level:q.nivel,t:q.pos*q.parte*L+(c+0.5)*slot,bw:Math.min(slot*0.8,0.6)}) }
     for(const q of specs){
       const yy=B+(q.level-1)*SP+0.015+bh/2;
-      const m=new THREE.Mesh(axis==='x'?new THREE.BoxGeometry(q.bw,bh,bd):new THREE.BoxGeometry(bd,bh,q.bw),
-        new THREE.MeshStandardMaterial({color:matColor(q.name),roughness:.5,transparent:true,opacity:1}));
+      const m=new THREE.Mesh(cajaAbierta(axis==='x'?q.bw:bd,bh,axis==='x'?bd:q.bw,matColor(q.name)),
+        new THREE.MeshStandardMaterial({vertexColors:true,roughness:.85,transparent:true,opacity:1}));
       m.position.set(axis==='x'?lx(x0)+q.t:u.cx,yy,axis==='x'?u.cz:lz(y0)-q.t); m.userData={mat:q.name,unit:u.id}; matGroup.add(m);
       if(!MATS.has(q.name)) MATS.set(q.name,[]); if(!MATS.get(q.name).includes(u)) MATS.get(q.name).push(u);
     }
@@ -504,8 +585,8 @@ function buildProducts(rows){
     const slotL=u.L/u.n, bh=Math.min(0.42,u.SP-0.12);
     const same=products.filter(p=>p.mesh&&p.estante===r.estante&&p.nivel===r.nivel&&p.posicion===r.posicion).length;
     const bw=Math.min(slotL*0.82,0.6), bd=Math.min((u.axis==='x'?u.d:u.w)*0.8,0.45);
-    const m=new THREE.Mesh(u.axis==='x'?new THREE.BoxGeometry(bw,bh,bd):new THREE.BoxGeometry(bd,bh,bw),
-      new THREE.MeshStandardMaterial({color:cats.get(r.categoria),roughness:.55,transparent:true,opacity:1}));
+    const m=new THREE.Mesh(cajaAbierta(u.axis==='x'?bw:bd,bh,u.axis==='x'?bd:bw,cats.get(r.categoria)),
+      new THREE.MeshStandardMaterial({vertexColors:true,roughness:.85,transparent:true,opacity:1}));
     const sp=slotPos(u,r.nivel,r.posicion); m.position.set(sp.x,sp.y+bh/2+same*bh,sp.z);
     m.userData.idx=products.length; prodGroup.add(m); products.push({...r,mesh:m,u});
   }
@@ -754,6 +835,7 @@ $('ed').onclick=()=>{
 };
 $('ez').onclick=()=>{ if(cambios){cambios=false; return aviso('Hay cambios sin guardar. Pulse "Cerrar" otra vez para salir.')} $('editor').hidden=true };
 addEventListener('beforeunload',e=>{if(cambios) e.preventDefault()});
+document.fonts.load('700 40px Montserrat').then(f=>{if(f.length) redibujar()}).catch(()=>{}); // etiquetas 3D con la tipografía
 
 // ---------- Recorrido en primera persona ----------
 const OJOS=1.65, RADIO=0.22, mira=new THREE.Raycaster();
