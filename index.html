@@ -241,10 +241,17 @@ aside .sec:has(#irc){padding-bottom:10px}
     <h2 id="wt">Bienvenido al sitio web de Bodegas COOPEINSERMU R.L.</h2>
     <p>Este es un proyecto de libre acceso, actualmente en desarrollo por el colaborador Jeremías García. Su propósito es facilitar a los distintos departamentos y a los agentes externos la ubicación de productos en las bodegas físicas.</p>
     <p>Con el fin de mejorar el sitio, le agradeceremos que, después de recorrerlo, deje una crítica constructiva en el apartado de comentarios.</p>
+    <div id="recuerdo" hidden>
+      <p>¿Es usted <b id="rn"></b>?</p>
+      <button id="rsi" class="pri" type="button" style="width:100%;margin-bottom:8px">Sí, ingresar</button>
+      <button id="rno" type="button" style="width:100%">No, soy otra persona</button>
+    </div>
+    <div id="nuevo">
     <p><label for="wn">Para continuar, ingrese su nombre completo:</label></p>
     <input id="wn" class="fld" maxlength="80" autocomplete="off" placeholder="Nombre y apellidos">
     <p id="we" class="small" role="alert"></p>
     <button id="wb" class="pri" type="button">Ingresar</button>
+    </div>
     <p class="small" style="margin:8px 0 0">Su nombre y la fecha de ingreso quedarán registrados para el administrador del sitio.</p>
   </div>
 </dialog>
@@ -280,9 +287,16 @@ async function enter(){
   if(h==='3a2199d607660719ebf03d88ff29fa84d6ddb2a7357116164cbf7af2bafc54dd'){name='-';$('wn').value='';w.close();return}
   if(n.split(' ').length<2){$('we').textContent='Ingrese su nombre y al menos un apellido.';return}
   name=n;$('cn').value=n;w.close();
+  try{localStorage.setItem('bodega3d.nombre',n)}catch(_){}
   api({accion:'ingreso',nombre:n}).catch(e=>console.warn('No se registró el ingreso',e));
 }
-$('wb').onclick=enter;$('wn').onkeydown=e=>{if(e.key==='Enter')enter()};
+$('wb').onclick=enter;
+// recordar el último nombre usado en este navegador (la clave sin registro nunca se guarda)
+let previo=''; try{previo=localStorage.getItem('bodega3d.nombre')||''}catch(_){}
+const recordar=v=>{$('recuerdo').hidden=!v;$('nuevo').hidden=v};
+if(previo){$('rn').textContent=previo;recordar(true)}
+$('rsi').onclick=()=>{$('wn').value=previo;enter()};
+$('rno').onclick=()=>{recordar(false);$('wn').value='';$('wn').focus()};$('wn').onkeydown=e=>{if(e.key==='Enter')enter()};
 const raiz=document.documentElement; let bajo=false;
 $('irc').onclick=()=>{raiz.classList.add('ver-coms');bajo=false;$('coms').scrollIntoView({behavior:'smooth'})};
 addEventListener('scroll',()=>{if(scrollY>60)bajo=true;else if(bajo&&scrollY<2){bajo=false;raiz.classList.remove('ver-coms')}},{passive:true});
