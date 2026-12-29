@@ -170,6 +170,9 @@ aside .sec:has(#irc){padding-bottom:10px}
 :root.sin-panel .app{grid-template-columns:1fr}
 :root.sin-panel aside{display:none}
 @media (max-width:760px), (max-height:500px) and (pointer:coarse){#plegar{display:none}#salir{left:10px}:root.sin-panel aside{display:flex}:root.sin-panel[data-vista=mapa] aside{display:none}}
+
+:root:not(.dev) #gear{display:none}
+aside .sec:has(#v3d) #vreal{grid-column:span 6;order:3}
 </style>
 <div class="app">
   <aside>
@@ -188,7 +191,7 @@ aside .sec:has(#irc){padding-bottom:10px}
       <div class="row">
         <button id="v3d" class="on" type="button">Vista 3D</button>
         <button id="vtop" type="button">Planta</button>
-        <button id="vpaseo" type="button">🚶 Recorrer</button><button id="vwalls" type="button">Muros: sí</button>
+        <button id="vpaseo" type="button">🚶 Recorrer</button><button id="vreal" type="button">Realista: no</button><button id="vwalls" type="button">Muros: sí</button>
       </div>
       <div class="row" style="margin-top:8px"><button id="vmodo" type="button">Modo oscuro: no</button><button id="vnav" type="button">Navidad: sí</button></div>
       <div class="row" style="margin-top:8px"><button id="vmat" type="button">Cajas de materiales: sí</button></div>
@@ -284,7 +287,7 @@ w.showModal();
 async function enter(){
   const n=$('wn').value.trim().replace(/\s+/g,' ');
   const h=crypto.subtle?[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(n)))].map(x=>x.toString(16).padStart(2,'0')).join(''):'';
-  if(h==='3a2199d607660719ebf03d88ff29fa84d6ddb2a7357116164cbf7af2bafc54dd'){name='-';$('wn').value='';w.close();return}
+  if(h==='3a2199d607660719ebf03d88ff29fa84d6ddb2a7357116164cbf7af2bafc54dd'){name='-';$('wn').value='';document.documentElement.classList.add('dev');w.close();return}
   if(n.split(' ').length<2){$('we').textContent='Ingrese su nombre y al menos un apellido.';return}
   name=n;$('cn').value=n;w.close();
   try{localStorage.setItem('bodega3d.nombre',n)}catch(_){}
@@ -803,7 +806,7 @@ $('vmodo').onclick=()=>{
   const filas=products.map(({mesh,u,...r})=>r);
   world.clear(); buildStatic(); buildUnits(); buildProducts(filas);
   wallsGroup.visible=wallsOn; matGroup.visible=matOn;
-  aplicarModo(); renderList();
+  aplicarModo(); aplicarReal(); renderList();
 };
 aplicarModo();
 camera.position.set(BX+9,14,BZ+17); controls.target.set(BX,0.5,BZ);
@@ -816,7 +819,7 @@ function redibujar(){
   clearProd(); clearMat(); $('card').hidden=true;
   const filas=products.map(({mesh,u,...r})=>r);
   world.clear(); buildStatic(); buildUnits(); buildProducts(filas);
-  wallsGroup.visible=wallsOn; matGroup.visible=matOn; renderList(); render();
+  wallsGroup.visible=wallsOn; matGroup.visible=matOn; aplicarReal(); renderList(); render();
 }
 const pedir=async cuerpo=>{const r=await fetch(URL_SCRIPT,cuerpo?{method:'POST',body:JSON.stringify(cuerpo)}:{}); const j=await r.json(); if(!j.ok) throw new Error('rechazado'); return j};
 (async()=>{
@@ -880,7 +883,10 @@ document.fonts.load('700 40px Montserrat').then(f=>{if(f.length) redibujar()}).c
 
 // ---------- Recorrido en primera persona ----------
 const OJOS=1.65, RADIO=0.22, mira=new THREE.Raycaster();
-const choca=(p,x,z)=>p.cajas.some(b=>x>b.min.x-RADIO&&x<b.max.x+RADIO&&z>b.min.z-RADIO&&z<b.max.z+RADIO);
+// planta de la estructura (todos los espacios), en coordenadas del DXF
+const ZONAS=[[OUT.x0,OUT.x1,OUT.y0,OUT.y1],[1297.389,1301.179,2025.578,2030.178],[1301.179,1303.979,2023.378,2030.178],[1303.979,1307.979,2023.378,2030.178],[1303.979,1307.979,2030.178,2033.698],[1301.169,1303.979,2030.178,2034.778]];
+const dentro=(x,z)=>ZONAS.some(([x0,x1,y0,y1])=>x>=x0-O[0]&&x<=x1-O[0]&&-z>=y0-O[1]&&-z<=y1-O[1]);
+const choca=(p,x,z)=>!dentro(x,z)||p.cajas.some(b=>x>b.min.x-RADIO&&x<b.max.x+RADIO&&z>b.min.z-RADIO&&z<b.max.z+RADIO);
 function nombreDe(m){const d=m.userData; return d.mat||(products[d.idx]&&products[d.idx].producto)}
 function etiquetar(rayo,lejos){
   const lista=[...prodGroup.children,...racksGroup.children,...(wallsOn?[wallsGroup]:[])]; if(matOn) lista.push(...matGroup.children);
@@ -921,13 +927,13 @@ function entrarPaseo(){
   let x=x0,z=z0;
   for(let i=1;i<200&&choca(paseo,x,z);i++){x=x0+Math.cos(i*2.4)*i*0.04; z=z0+Math.sin(i*2.4)*i*0.04}
   controls.enabled=false; camera.position.set(x,OJOS,z); rotulos(true);
-  $('paseoUI').hidden=false; $('gear').hidden=true; document.querySelector('.stage').classList.add('andando'); document.activeElement.blur(); resize();
+  aplicarReal(); $('paseoUI').hidden=false; $('gear').hidden=true; document.querySelector('.stage').classList.add('andando'); document.activeElement.blur(); resize();
 }
 function salirPaseo(){
   if(!paseo) return;
   const [pos,obj]=paseo.antes; paseo=null; marca.visible=false;
   camera.position.copy(pos); controls.target.copy(obj); controls.enabled=true; rotulos(false);
-  $('paseoUI').hidden=true; $('etq').hidden=true; $('gear').hidden=false; document.querySelector('.stage').classList.remove('andando'); resize(); controls.update(); render();
+  aplicarReal(); $('paseoUI').hidden=true; $('etq').hidden=true; $('gear').hidden=false; document.querySelector('.stage').classList.remove('andando'); resize(); controls.update(); render();
 }
 $('plegar').onclick=()=>{const oculto=document.documentElement.classList.toggle('sin-panel'); $('plegar').setAttribute('aria-expanded',!oculto); resize(); render()};
 $('vpaseo').onclick=entrarPaseo; $('salir').onclick=salirPaseo;
@@ -1006,6 +1012,77 @@ lienzo.addEventListener('pointerup',e=>{
 lienzo.addEventListener('pointerleave',()=>{if(!paseo) $('etq').hidden=true});
 // al cambiar de sección en el celular, se termina el recorrido
 new MutationObserver(()=>{if(document.documentElement.dataset.vista&&document.documentElement.dataset.vista!=='mapa') salirPaseo()}).observe(document.documentElement,{attributeFilter:['data-vista']});
+
+// ---------- Modo realista: sombras, piso de concreto, metal y luz cálida ----------
+let real=false; try{real=localStorage.getItem('bodega3d.realista')==='sí'}catch(_){}
+const lucesBase=scene.children.filter(o=>o.isLight).map(l=>[l,l.intensity]), extra=new THREE.Group(), interior=new THREE.Group();
+const movil=matchMedia('(pointer:coarse)').matches;
+const lienzoDe=(n,pintar)=>{const c=document.createElement('canvas'); c.width=c.height=n; pintar(c.getContext('2d'),n); const t=new THREE.CanvasTexture(c); t.colorSpace=THREE.SRGBColorSpace; return t};
+const concreto=(base,juntas)=>{const t=lienzoDe(512,(g,n)=>{
+  g.fillStyle=base; g.fillRect(0,0,n,n);
+  const mancha=(x,y,r,c)=>{const d=g.createRadialGradient(x,y,0,x,y,r); d.addColorStop(0,c); d.addColorStop(1,'rgba(0,0,0,0)'); g.fillStyle=d; g.fillRect(x-r,y-r,2*r,2*r)};
+  for(let i=0;i<70;i++) mancha(Math.random()*n,Math.random()*n,12+Math.random()*70,Math.random()<.6?'rgba(30,26,20,.16)':'rgba(255,245,225,.10)');
+  for(let i=0;i<14000;i++){const v=60+Math.random()*170|0; g.fillStyle=`rgba(${v},${v},${v},.28)`; g.fillRect(Math.random()*n,Math.random()*n,1.5,1.5)}
+  if(juntas){g.strokeStyle='rgba(25,22,18,.55)'; g.lineWidth=3; g.strokeRect(0,0,n,n)}
+}); t.wrapS=t.wrapT=THREE.RepeatWrapping; t.anisotropy=movil?2:8; return t};
+{
+  const interiorMat=new THREE.MeshStandardMaterial({map:concreto('#8d877d',true),roughness:.42,metalness:.12});
+  const halo=lienzoDe(128,(g,n)=>{const d=g.createRadialGradient(n/2,n/2,0,n/2,n/2,n/2); d.addColorStop(0,'rgba(255,214,150,.55)'); d.addColorStop(1,'rgba(255,190,110,0)'); g.fillStyle=d; g.fillRect(0,0,n,n)});
+  const haloMat=new THREE.MeshBasicMaterial({map:halo,transparent:true,blending:THREE.AdditiveBlending,depthWrite:false});
+  
+  const plano=(w,d,m,x,y,z)=>{const p=new THREE.Mesh(new THREE.PlaneGeometry(w,d),m); p.rotation.x=-Math.PI/2; p.position.set(x,y,z); extra.add(p); return p};
+  const caja=new THREE.Box2();
+  for(const [x0,x1,y0,y1] of ZONAS){
+    const w=x1-x0, d=y1-y0, x=(x0+x1)/2-O[0], z=-((y0+y1)/2-O[1]);
+    const p=plano(w,d,interiorMat,x,0.006,z); p.receiveShadow=true;
+    const uv=p.geometry.attributes.uv; for(let k=0;k<uv.count;k++) uv.setXY(k,(p.geometry.attributes.position.getX(k)+x)/2.4,(p.geometry.attributes.position.getY(k)-z)/2.4);
+    caja.expandByPoint(new THREE.Vector2(x-w/2,z-d/2)).expandByPoint(new THREE.Vector2(x+w/2,z+d/2));
+    // lámparas simuladas: charcos de luz en el piso (sin luces adicionales, casi no consumen)
+    const nx=Math.max(1,Math.round(w/3)), nz=Math.max(1,Math.round(d/3));
+    for(let a=0;a<nx;a++) for(let b=0;b<nz;b++){
+      const lx_=x-w/2+(a+.5)*w/nx, lz_=z-d/2+(b+.5)*d/nz;
+      plano(Math.min(2.8,w/nx),Math.min(2.8,d/nz),haloMat,lx_,0.012,lz_);
+    }
+  }
+  const c=caja.getCenter(new THREE.Vector2()), t=caja.getSize(new THREE.Vector2()), R=Math.max(t.x,t.y)/2+2;
+  const cielo=new THREE.SphereGeometry(55,24,12), col=[], arriba=new THREE.Color('#4d74b0'), horizonte=new THREE.Color('#f2b783');
+  for(let k=0;k<cielo.attributes.position.count;k++){const q=arriba.clone().lerp(horizonte,1-Math.max(0,Math.min(1,cielo.attributes.position.getY(k)/30))); col.push(q.r,q.g,q.b)}
+  cielo.setAttribute('color',new THREE.Float32BufferAttribute(col,3));
+  const domo=new THREE.Mesh(cielo,new THREE.MeshBasicMaterial({vertexColors:true,side:THREE.BackSide,toneMapped:false,fog:false})); domo.position.set(c.x,0,c.y);
+  // sol de atardecer (única luz con sombras) y relleno frío del cielo
+  const sol=new THREE.DirectionalLight(0xffc98a,2.6); sol.position.set(c.x+11,12,c.y+7); sol.target.position.set(c.x,0,c.y); sol.castShadow=true;
+  sol.shadow.mapSize.setScalar(movil?1024:2048); Object.assign(sol.shadow.camera,{left:-R,right:R,top:R,bottom:-R,near:1,far:50}); sol.shadow.bias=-0.0004; sol.shadow.normalBias=0.02;
+  interior.add(domo);
+  extra.add(sol,sol.target,new THREE.HemisphereLight(0xa9c4ff,0x6b4a30,1.25),interior);
+  scene.add(extra);
+}
+function aplicarReal(){
+  $('vreal').textContent='Realista: '+(real?'sí':'no');
+  extra.visible=real; interior.visible=!!paseo; lucesBase.forEach(([l,i])=>l.intensity=real?i*0.12:i);
+  world.traverse(o=>{
+    if(o.type==='GridHelper') o.visible=!paseo&&!real;               // en modo normal la cuadrícula sigue igual
+    else if(o.isLine) o.visible=!real;                               // sin contornos blancos en realista
+    else if(o.isMesh&&o.parent===world&&o.geometry.type==='PlaneGeometry') o.visible=!real; // solo el suelo de la estructura
+  });
+  renderer.setPixelRatio(Math.min(devicePixelRatio,real&&movil?1.5:2));
+  renderer.shadowMap.enabled=real; renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+  renderer.shadowMap.autoUpdate=false; renderer.shadowMap.needsUpdate=true; // sombras fijas: se calculan una sola vez
+  renderer.toneMapping=real?THREE.ACESFilmicToneMapping:THREE.NoToneMapping; renderer.toneMappingExposure=1.05;
+  if(real){
+    for(const g of [racksGroup,matGroup,prodGroup,wallsGroup]) g.traverse(o=>{if(o.isMesh){o.castShadow=g!==wallsGroup; o.receiveShadow=true}});
+    racksGroup.traverse(o=>{if(o.isMesh&&o.material.metalness!==undefined){o.material.metalness=.55; o.material.roughness=.45}});
+    wallsGroup.traverse(o=>{if(o.isMesh){ // muros sólidos solo al recorrer, para no tapar la vista general
+      const m=o.material; if(m.userData.op===undefined) m.userData.op=m.opacity;
+      m.opacity=paseo?1:m.userData.op; m.transparent=!paseo; m.depthWrite=!!paseo; m.needsUpdate=true; }});
+  }
+  render();
+}
+$('vmat').addEventListener('click',()=>{renderer.shadowMap.needsUpdate=true; render()});
+$('vreal').onclick=()=>{
+  real=!real; try{localStorage.setItem('bodega3d.realista',real?'sí':'no')}catch(_){}
+  redibujar(); // reconstruye los materiales y aplica (o quita) el efecto
+};
+aplicarReal(); if(real) redibujar();
 </script>
 <script type="module">const h=self.claude?.hot,$=i=>document.getElementById(i),v=e=>/checkbox|radio/.test(e.type)?e.checked:e.value,was={},t={},L=new Promise(r=>addEventListener('DOMContentLoaded',r)).then(()=>document.querySelectorAll('input,textarea,select').forEach(e=>{if(/^[cr]|-o/.test(e.type)||!/[^a-z](file|select-m.*|pass(wd|words?|code|phrase|port)?|pwd|[a-z]*(secret|token)|(api|private)[\W_]*keys?|cc(n.*)?|(credit|debit)?card(n.*)?|cv[vc]|security[\W_]*(code|num.*)|ssn|iban|pin(code)?|t?otp|(account|routing)[\W_]*n(um(ber)?|o)|one-time)[^a-z]/i.test(['',e.type,e.id,e.name,e.autocomplete,e.ariaLabel,e.placeholder,e.labels?.[0]?.textContent,''].join().replace(/[A-Z]+/g,c=>' '+c)))was[e.id]=v(e)}));let n=0;for(const x of['keydown','pointerdown'])addEventListener(x,e=>e.isTrusted&&(n=0),true);addEventListener('input',e=>{t[e.target.id]=1;h?.snapshot(()=>({_:Object.keys(t).filter(i=>i in was&&$(i)).map(i=>[i,was[i],v($(i))]),n:n+1}))},true);h?.ready(async d=>{await L;if((n=d.n|0)<9)d._?.forEach(([i,a,b])=>{const e=$(i),c=e&&v(e);if(e&&was[i]===a&&c!==b)if(b===!!b)e.click();else if(e.value=b,e.value!==b)e.value=c;else for(const x of['input','change'])e.dispatchEvent(new Event(x,{bubbles:true}))})})</script>
 </body>
