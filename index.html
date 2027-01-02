@@ -392,6 +392,7 @@ $('pb').onclick=abrir;$('pw').onkeydown=e=>{if(e.key==='Enter')abrir()};
 const VERSION=23, FECHA='02/01/2027';
 const CAMBIOS=[
   'Se agregaron los estantes E-27, E-28 y E-29 en el Espacio 5.',
+  'Se agregaron barriles en el Espacio 4 y el Espacio 5.',
   'Las cajas que están detrás de una pared ya no parecen atravesarla.'
 ];
 const $=i=>document.getElementById(i), n=$('novedades'), w=$('welcome');
@@ -585,7 +586,11 @@ const BARRILES=[
  // Esquina suroeste (8)
  [1301.526,2025.925,'n'], [1300.793,2025.925,'n'], [1300.059,2025.925,'n'], [1299.326,2025.925,'n'], [1298.593,2025.925,'n'], [1301.526,2025.192,'n'], [1301.526,2024.458,'n'], [1301.526,2023.725,'n'],
  // Esquina sureste (7)
- [1303.632,2023.725,'n'], [1303.632,2024.375,'n'], [1303.632,2025.025,'n'], [1303.632,2025.675,'n'], [1303.632,2026.325,'n'], [1302.982,2023.725,'n'], [1302.982,2025.675,'n']];
+ [1303.632,2023.725,'n'], [1303.632,2024.375,'n'], [1303.632,2025.025,'n'], [1303.632,2025.675,'n'], [1303.632,2026.325,'n'], [1302.982,2023.725,'n'], [1302.982,2025.675,'n'],
+ // Espacio 5, centrados (4)
+ [1302.574,2033.339,'n'], [1302.574,2032.765,'n'], [1302.574,2032.191,'n'], [1302.574,2031.617,'n'],
+ // Espacio 4, corridos 0.5 m alejándose de E-25 (7)
+ [1304.618,2032.225,'n'], [1305.192,2032.225,'n'], [1305.766,2032.225,'n'], [1306.340,2032.225,'n'], [1305.192,2031.651,'n'], [1305.766,2031.651,'n'], [1306.340,2031.651,'n']];
 const BAR_H=0.88, BAR_R=0.269; // altura y radio reales en metros
 let barPlano, barReal, barDatos=null;
 const bytes=t=>Uint8Array.from(atob(t),c=>c.charCodeAt(0)).buffer;
