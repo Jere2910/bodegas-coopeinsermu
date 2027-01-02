@@ -488,11 +488,13 @@ const RAW=[
  [1305.934,1306.834,2033.083,2033.603,'nuevo',5,0.46,0.13,'E-24'],
  [1307.404,1307.904,2031.123,2033.623,'nuevo',7,0.33,0.02,'E-25'],
  [1304.054,1307.904,2030.253,2030.653,'nuevo',5,0.4525,0.02,'E-26'],
- // Espacio 5. E-27 (P) y E-29 (R) tienen forma de L: el tramo principal lleva las cajas; luego van el otro tramo y los postes
+ // Espacio 5. E-27 (P) y E-29 (R) tienen forma de L. ruta: brazos por donde van las cajas, [x inicio, y inicio, x fin, y fin, fondo]
  [1303.484,1303.904,2032.243,2034.703,'nuevo',6,0.32,0.15,'E-27',{tramos:[[1302.004,1303.484,2034.283,2034.703]],
+   ruta:[[1302.004,2034.493,1303.484,2034.493,0.42],[1303.694,2034.703,1303.694,2032.243,0.42]],
    postes:[[1303.884,2032.263],[1303.504,2032.263],[1303.504,2034.303],[1302.024,2034.303],[1302.024,2034.683],[1303.884,2034.683]]}],
  [1301.334,1301.684,2033.343,2034.233,'nuevo',5,0.40,0.01,'E-28'],
  [1303.484,1303.904,2030.253,2031.073,'nuevo',5,0.45,0.01,'E-29',{tramos:[[1303.114,1303.484,2030.253,2030.673]],
+   ruta:[[1303.114,2030.463,1303.484,2030.463,0.42],[1303.694,2030.253,1303.694,2031.073,0.42]],
    postes:[[1303.134,2030.273],[1303.134,2030.653],[1303.504,2030.653],[1303.504,2031.053],[1303.884,2031.053],[1303.884,2030.273]]}]];
 const DESKS=[[1314.34,1316.14,2029.14,2029.95,'Escritorio']];
 const SLOT=0.75;
@@ -701,6 +703,13 @@ function buildUnits(){
     const [x0,x1,y0,y1,orig,N,SP,B=0.1]=r, H=B+(N-1)*SP+0.03, w=x1-x0, d=y1-y0, axis=w>=d?'x':'z', L=axis==='x'?w:d, n=Math.max(1,Math.round(L/SLOT));
     const zn=orig==='nuevo'?['Sin asignar','Sin asignar',[]]:ZONES[orig]||[orig,orig,[orig]];
     const u={id:r[8]||'E-'+String(i+1).padStart(2,'0'),orig,zone:zn[0],zshort:zn[1],items:zn[2],x0,x1,y0,y1,axis,L,n,N,H,SP,B,cx:lx((x0+x1)/2),cz:lz((y0+y1)/2),w,d};
+    // recorrido del nivel: un solo brazo en los estantes rectos, dos en los de forma de L
+    let acum=0;
+    u.ruta=(r[9]?r[9].ruta:[axis==='x'?[x0,(y0+y1)/2,x1,(y0+y1)/2,d]:[(x0+x1)/2,y0,(x0+x1)/2,y1,w]]).map(([ax,ay,bx,by,fondo])=>{
+      const largo=Math.hypot(bx-ax,by-ay), t={ax,ay,dx:(bx-ax)/largo,dy:(by-ay)/largo,ini:acum,largo,fondo,horiz:Math.abs(bx-ax)>Math.abs(by-ay)};
+      acum+=largo; return t;
+    });
+    if(r[9]){u.L=acum; u.n=Math.max(1,Math.round(acum/SLOT))}
     const p=0.04;
     const forma=r[9];
     if(forma) for(const [px,py] of forma.postes){const post=box(p,H,p,steel); post.position.set(lx(px),H/2,lz(py)); racksGroup.add(post)}
@@ -713,19 +722,20 @@ function buildUnits(){
     }
     labelGroup.add(label(u.id,u.cx,H+0.6,u.cz,0.8,false,u.zshort));
     // una caja por cada material que se guarda en este estante (nivel superior)
-    const bh=Math.min(0.42,SP-0.12), bd=Math.min((axis==='x'?d:w)*0.8,0.45);
+    const bh=Math.min(0.42,SP-0.12);
     // cajas: por defecto una por material en el nivel superior; LAYOUT permite definirlas a mano por estante
     if(!sembrado){ // estado inicial a partir de la distribución original
       if(LAYOUT[u.id]) for(const q of LAYOUT[u.id]) ESTADO.grupos.push({mat:q.mat,est:u.id,nivel:q.level,parte:q.to-q.from,pos:Math.round(q.from/(q.to-q.from)),cant:q.count});
       else u.items.forEach((mat,j)=>ESTADO.grupos.push({mat,est:u.id,nivel:N,parte:1/u.items.length,pos:j,cant:1}));
     }
     const specs=[];
-    for(const q of ESTADO.grupos) if(q.est===u.id) for(let c=0;c<q.cant;c++){ const slot=q.parte*L/q.cant; specs.push({name:q.mat,level:q.nivel,t:q.pos*q.parte*L+(c+0.5)*slot,bw:Math.min(slot*0.8,0.6)}) }
+    for(const q of ESTADO.grupos) if(q.est===u.id) for(const c of repartir(u,q.pos*q.parte*u.L,(q.pos+1)*q.parte*u.L,q.cant)) specs.push({name:q.mat,level:q.nivel,...c})
     for(const q of specs){
       const yy=B+(q.level-1)*SP+0.015+bh/2;
-      const m=new THREE.Mesh(cajaAbierta(axis==='x'?q.bw:bd,bh,axis==='x'?bd:q.bw,matColor(q.name)),
+      const bd=Math.min(q.brazo.fondo*0.8,0.45), h=q.brazo.horiz;
+      const m=new THREE.Mesh(cajaAbierta(h?q.bw:bd,bh,h?bd:q.bw,matColor(q.name)),
         new THREE.MeshStandardMaterial({vertexColors:true,roughness:.85,transparent:true,opacity:1}));
-      m.position.set(axis==='x'?lx(x0)+q.t:u.cx,yy,axis==='x'?u.cz:lz(y0)-q.t); m.userData={mat:q.name,unit:u.id}; matGroup.add(m);
+      const pt=punto(q.brazo,q.t); m.position.set(pt.x,yy,pt.z); m.userData={mat:q.name,unit:u.id}; matGroup.add(m);
       if(!MATS.has(q.name)) MATS.set(q.name,[]); if(!MATS.get(q.name).includes(u)) MATS.get(q.name).push(u);
     }
     return u;
@@ -733,9 +743,19 @@ function buildUnits(){
   sembrado=true;
 }
 const unitById=id=>units.find(u=>u.id===id);
+// punto a t metros del inicio del recorrido, sobre el brazo indicado
+const punto=(br,t)=>({x:lx(br.ax+br.dx*(t-br.ini)),z:lz(br.ay+br.dy*(t-br.ini))});
+const brazoEn=(u,t)=>u.ruta.find(br=>t<=br.ini+br.largo)||u.ruta[u.ruta.length-1];
+// reparte las cajas entre a y b metros; en una L ocupa los dos brazos (mínimo una caja en cada uno)
+function repartir(u,a,b,cant){
+  let partes=u.ruta.map(br=>({br,a:Math.max(a,br.ini),b:Math.min(b,br.ini+br.largo),k:1})).filter(p=>p.b-p.a>0.001);
+  if(partes.length>1) partes=partes.filter(p=>p.b-p.a>0.15);
+  for(let i=partes.length;i<cant;i++) partes.reduce((m,p)=>(p.b-p.a)/p.k>(m.b-m.a)/m.k?p:m).k++;
+  return partes.flatMap(({br,a,b,k})=>Array.from({length:k},(_,c)=>({brazo:br,t:a+(c+0.5)*(b-a)/k,bw:Math.min((b-a)/k*0.8,0.6)})));
+}
 function slotPos(u,lvl,pos){
-  const t=(pos-0.5)*u.L/u.n, y=u.B+(lvl-1)*u.SP+0.015;
-  return u.axis==='x'?new THREE.Vector3(lx(u.x0)+t,y,u.cz):new THREE.Vector3(u.cx,y,lz(u.y0)-t);
+  const t=(pos-0.5)*u.L/u.n, br=brazoEn(u,t), q=punto(br,t);
+  return {x:q.x,y:u.B+(lvl-1)*u.SP+0.015,z:q.z,brazo:br};
 }
 
 /* ====== Productos ====== */
@@ -751,10 +771,11 @@ function buildProducts(rows){
     if(r.nivel<1||r.nivel>u.N||r.posicion<1||r.posicion>u.n){warnings.push(`“${r.producto}”: nivel/posición fuera de rango en ${u.id} (niveles 1–${u.N}, posiciones 1–${u.n})`);products.push({...r,mesh:null});continue}
     const slotL=u.L/u.n, bh=Math.min(0.42,u.SP-0.12);
     const same=products.filter(p=>p.mesh&&p.estante===r.estante&&p.nivel===r.nivel&&p.posicion===r.posicion).length;
-    const bw=Math.min(slotL*0.82,0.6), bd=Math.min((u.axis==='x'?u.d:u.w)*0.8,0.45);
-    const m=new THREE.Mesh(cajaAbierta(u.axis==='x'?bw:bd,bh,u.axis==='x'?bd:bw,cats.get(r.categoria)),
+    const sp=slotPos(u,r.nivel,r.posicion), h=sp.brazo.horiz;
+    const bw=Math.min(slotL*0.82,0.6,sp.brazo.largo*0.9), bd=Math.min(sp.brazo.fondo*0.8,0.45);
+    const m=new THREE.Mesh(cajaAbierta(h?bw:bd,bh,h?bd:bw,cats.get(r.categoria)),
       new THREE.MeshStandardMaterial({vertexColors:true,roughness:.85,transparent:true,opacity:1}));
-    const sp=slotPos(u,r.nivel,r.posicion); m.position.set(sp.x,sp.y+bh/2+same*bh,sp.z);
+    m.position.set(sp.x,sp.y+bh/2+same*bh,sp.z);
     m.userData.idx=products.length; prodGroup.add(m); products.push({...r,mesh:m,u});
   }
   const placed=products.filter(p=>p.mesh).length;
