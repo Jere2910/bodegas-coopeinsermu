@@ -99,7 +99,7 @@ dialog::backdrop{background:rgba(8,10,30,.75)}
   button{min-height:42px}
   .gear{min-width:44px;justify-content:center;font-size:18px}
   .gear .txt,.hint{display:none}
-  .card{left:8px;right:8px;bottom:8px;max-width:none;max-height:45%;overflow:auto}
+  .card{left:8px;right:8px;bottom:30px;max-width:none;max-height:45%;overflow:auto}
   #editor{left:0;right:0;bottom:0;width:100%;max-height:52dvh;border-radius:14px 14px 0 0;padding-bottom:calc(12px + env(safe-area-inset-bottom,0px))}
 }
 #etq{position:absolute;z-index:6;transform:translate(-50%,-100%);pointer-events:none;background:var(--panel);color:var(--ink);border:2px solid var(--acc);border-radius:8px;padding:4px 10px;font-weight:700;font-size:14px;white-space:nowrap}
@@ -151,7 +151,8 @@ aside .sec:has(#v3d) .row{display:contents}
 aside .sec:has(#v3d) button{grid-column:span 3;min-height:32px;padding:5px 6px;font-size:12px;white-space:nowrap}
 aside .sec:has(#v3d) :is(#v3d,#vtop,#vpaseo){grid-column:span 2}
 aside #vwalls,aside #vmat{order:1}
-aside #vmodo,aside #vnav{order:2}
+aside #vmodo{order:2}
+aside .sec:has(#v3d) #vmodo{grid-column:span 6}
 aside #irc{min-height:34px;padding:6px 12px;font-size:13px}
 aside .sec:has(#irc){padding-bottom:10px}
 @media (min-width:761px){aside{min-height:0;overflow-y:auto}}
@@ -169,6 +170,10 @@ aside .sec:has(#irc){padding-bottom:10px}
 @media (max-width:760px), (max-height:500px) and (pointer:coarse){#plegar{display:none}#salir{left:10px}:root.sin-panel aside{display:flex}:root.sin-panel[data-vista=mapa] aside{display:none}}
 
 :root:not(.dev) #gear{display:none}
+#version{position:fixed;left:6px;bottom:4px;z-index:18;min-height:0;padding:2px 9px;font-size:11px;line-height:1.4;background:var(--panel);color:var(--mute);border:1px solid var(--line)}
+aside{padding-bottom:24px}
+.card{bottom:30px}
+#novedades ul{margin:0 0 14px;padding-left:18px}#novedades li{margin-bottom:6px}
 aside .sec:has(#v3d) #vreal{grid-column:span 6;order:3}
 </style>
 <div class="app">
@@ -190,7 +195,7 @@ aside .sec:has(#v3d) #vreal{grid-column:span 6;order:3}
         <button id="vtop" type="button">Planta</button>
         <button id="vpaseo" type="button">🚶 Recorrer</button><button id="vreal" type="button">Realista: no</button><button id="vwalls" type="button">Muros: sí</button>
       </div>
-      <div class="row" style="margin-top:8px"><button id="vmodo" type="button">Modo oscuro: no</button><button id="vnav" type="button">Navidad: sí</button></div>
+      <div class="row" style="margin-top:8px"><button id="vmodo" type="button">Modo oscuro: no</button></div>
       <div class="row" style="margin-top:8px"><button id="vmat" type="button">Cajas de materiales: sí</button></div>
     </div>
     <div class="sec"><button id="irc" type="button" style="width:100%">Dejar un comentario</button></div>
@@ -259,7 +264,7 @@ aside .sec:has(#v3d) #vreal{grid-column:span 6;order:3}
   <div class="dlg">
     <h2 id="dt">Opciones de desarrollador</h2>
     <div id="lock"><input id="pw" class="fld" type="password" placeholder="Contraseña" aria-label="Contraseña"><button id="pb" class="pri" type="button">Acceder</button></div>
-    <div id="menu" hidden><button id="mlista" type="button" class="pri" style="margin-bottom:8px">Lista de ingresos</button><button id="abrirEditor" type="button" class="pri" style="margin-bottom:8px">Sistema de cajas</button></div><div id="panel" hidden><p><b>Registro de ingresos</b></p><div id="vl"></div></div>
+    <div id="menu" hidden><button id="mlista" type="button" class="pri" style="margin-bottom:8px">Lista de ingresos</button><button id="abrirEditor" type="button" class="pri" style="margin-bottom:8px">Sistema de cajas</button><button id="vnav" type="button" style="width:100%;margin-bottom:8px">Navidad (para todos): no</button></div><div id="panel" hidden><p><b>Registro de ingresos</b></p><div id="vl"></div></div>
     <p id="de" class="small" role="alert"></p>
     <button id="dx" type="button">Cerrar</button>
   </div>
@@ -346,12 +351,42 @@ $('mlista').onclick=async()=>{
 $('pb').onclick=abrir;$('pw').onkeydown=e=>{if(e.key==='Enter')abrir()};
 })();
 </script>
+<button id="version" type="button" title="Ver los cambios de esta versión"></button>
+<dialog id="novedades" aria-labelledby="nt">
+  <div class="dlg">
+    <h2 id="nt"></h2>
+    <p class="small" id="nf"></p>
+    <ul id="nl"></ul>
+    <button id="nok" class="pri" type="button">Entendido</button>
+  </div>
+</dialog>
+<script>
+(()=>{
+// ===== En cada actualización, cambie estos tres datos =====
+const VERSION=18, FECHA='02/01/2027';
+const CAMBIOS=[
+  'Se retiró la decoración de Navidad.',
+  'En la esquina inferior izquierda ahora se muestra el número de versión y su fecha.',
+  'Después de cada actualización verá un aviso como este, una sola vez, con los cambios.'
+];
+const $=i=>document.getElementById(i), n=$('novedades'), w=$('welcome');
+$('version').textContent='Versión '+VERSION+' · '+FECHA;
+$('nt').textContent='Novedades de la versión '+VERSION; $('nf').textContent='Publicada el '+FECHA;
+for(const t of CAMBIOS){const li=document.createElement('li'); li.textContent=t; $('nl').append(li)}
+const visto=()=>{try{return localStorage.getItem('bodega3d.version')}catch(_){return null}};
+$('version').onclick=()=>n.showModal();
+$('nok').onclick=()=>n.close();
+n.addEventListener('close',()=>{try{localStorage.setItem('bodega3d.version',VERSION)}catch(_){}});
+// aparece después de la bienvenida, solo si este navegador aún no vio esta versión
+w.addEventListener('close',()=>setTimeout(()=>{if(!w.open&&visto()!==String(VERSION)) n.showModal()}));
+})();
+</script>
 <div id="guirnalda" aria-hidden="true"></div>
 <canvas id="nieve" aria-hidden="true"></canvas>
 <script>
 (()=>{
 const c=document.getElementById('nieve'),g=c.getContext('2d'),b=document.getElementById('vnav'),r=document.documentElement;
-let on=true; try{on=localStorage.getItem('bodega3d.navidad')!=='no'}catch(_){}
+let on=false; try{on=localStorage.getItem('bodega3d.navidadGlobal')==='sí'}catch(_){} // último valor publicado que vio este navegador
 const ajustar=()=>{c.width=innerWidth;c.height=innerHeight}; addEventListener('resize',ajustar); ajustar();
 const copos=Array.from({length:55},()=>({x:Math.random(),y:Math.random(),r:.8+Math.random()*1.4,v:.0004+Math.random()*.0008,f:Math.random()*6}));
 function caer(){
@@ -359,8 +394,9 @@ function caer(){
     for(const k of copos){k.y=(k.y+k.v)%1;k.f+=.01;g.beginPath();g.arc(k.x*c.width+Math.sin(k.f)*8,k.y*c.height,k.r,0,7);g.fill()}}
   requestAnimationFrame(caer);
 }
-function aplicar(){r.classList.toggle('navidad',on);b.textContent='Navidad: '+(on?'sí':'no');dispatchEvent(new Event('resize'))}
-b.onclick=()=>{on=!on;try{localStorage.setItem('bodega3d.navidad',on?'sí':'no')}catch(_){}aplicar()};
+function aplicar(){r.classList.toggle('navidad',on);b.textContent='Navidad (para todos): '+(on?'sí':'no');dispatchEvent(new Event('resize'))}
+window.navidadActiva=()=>on;
+window.ponerNavidad=v=>{on=v;try{localStorage.setItem('bodega3d.navidadGlobal',on?'sí':'no')}catch(_){}aplicar()};
 aplicar(); addEventListener('load',aplicar); caer();
 })();
 </script>
@@ -890,8 +926,20 @@ function redibujar(){
 }
 const pedir=async cuerpo=>{const r=await fetch(URL_SCRIPT,cuerpo?{method:'POST',body:JSON.stringify(cuerpo)}:{}); const j=await r.json(); if(!j.ok) throw new Error('rechazado'); return j};
 (async()=>{
-  try{const j=await pedir(); if(!('cajas' in j)) return; if(j.cajas){ESTADO=JSON.parse(j.cajas); for(const q of ESTADO.grupos){const m=/^Estante ([A-G])$/.exec(q.est); if(m) q.est='E-'+(12+'ABCDEFG'.indexOf(m[1]))} redibujar()} cargado=true}catch(e){console.warn('No se cargaron las cajas guardadas',e)}
+  try{const j=await pedir(); if(!('cajas' in j)) return; if(j.cajas){ESTADO=JSON.parse(j.cajas); for(const q of ESTADO.grupos){const m=/^Estante ([A-G])$/.exec(q.est); if(m) q.est='E-'+(12+'ABCDEFG'.indexOf(m[1]))} redibujar()} window.ponerNavidad(!!ESTADO.navidad); cargado=true}catch(e){console.warn('No se cargaron las cajas guardadas',e)}
 })();
+// Navidad es un ajuste general: se guarda en Google junto a las cajas y lo leen todos al abrir la página
+$('vnav').onclick=async()=>{
+  const decir=t=>$('de').textContent=t, nuevo=!window.navidadActiva();
+  $('vnav').disabled=true; decir('Guardando…');
+  try{
+    const j=await pedir(); if(!('cajas' in j)) throw new Error('sin cajas');
+    const est=j.cajas?JSON.parse(j.cajas):{...ESTADO}; est.navidad=nuevo;
+    await pedir({accion:'guardarCajas',clave:window.claveDev,cajas:JSON.stringify(est)});
+    ESTADO.navidad=nuevo; window.ponerNavidad(nuevo); decir(nuevo?'Navidad activada para todos.':'Navidad desactivada para todos.');
+  }catch(_){decir('No se pudo guardar. Revise la conexión y que haya entrado con la contraseña del script (CLAVE).')}
+  $('vnav').disabled=false;
+};
 const opciones=(sel,lista,valor)=>{sel.replaceChildren(...lista.map(([v,t])=>new Option(t,v))); if(valor!==undefined) sel.value=valor};
 const aviso=t=>$('em').textContent=t;
 function topes(){
@@ -936,7 +984,7 @@ $('ex').onclick=()=>{
 $('es').onclick=async()=>{
   if(!cargado) return aviso('No se puede guardar: no se leyeron las cajas guardadas.');
   aviso('Guardando…');
-  try{await pedir({accion:'guardarCajas',clave:window.claveDev,cajas:JSON.stringify(ESTADO)}); cambios=false; aviso('Cambios guardados.')}
+  try{const j=await pedir(); ESTADO.navidad=!!(j.cajas&&JSON.parse(j.cajas).navidad); await pedir({accion:'guardarCajas',clave:window.claveDev,cajas:JSON.stringify(ESTADO)}); cambios=false; aviso('Cambios guardados.')}
   catch(_){aviso('No se pudo guardar. Revise la conexión y que haya entrado con la contraseña del script (CLAVE).')}
 };
 $('ed').onclick=()=>{
