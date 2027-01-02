@@ -264,7 +264,7 @@ aside .sec:has(#v3d) #vreal{grid-column:span 6;order:3}
   <div class="dlg">
     <h2 id="dt">Opciones de desarrollador</h2>
     <div id="lock"><input id="pw" class="fld" type="password" placeholder="Contraseña" aria-label="Contraseña"><button id="pb" class="pri" type="button">Acceder</button></div>
-    <div id="menu" hidden><button id="mlista" type="button" class="pri" style="margin-bottom:8px">Lista de ingresos</button><button id="abrirEditor" type="button" class="pri" style="margin-bottom:8px">Sistema de cajas</button><button id="vnav" type="button" style="width:100%;margin-bottom:8px">Navidad (para todos): no</button></div><div id="panel" hidden><p><b>Registro de ingresos</b></p><div id="vl"></div></div>
+    <div id="menu" hidden><button id="mlista" type="button" class="pri" style="margin-bottom:8px">Lista de ingresos</button><button id="abrirEditor" type="button" class="pri" style="margin-bottom:8px">Sistema de cajas</button><button id="vnav" type="button" style="width:100%;margin-bottom:8px">Navidad (para todos): no</button></div><div id="panel" hidden><p><b>Registro de ingresos</b></p><div id="vl"></div><button id="vborrar" type="button" style="width:100%;margin:8px 0" hidden>Eliminar todo el historial</button></div>
     <p id="de" class="small" role="alert"></p>
     <button id="dx" type="button">Cerrar</button>
   </div>
@@ -341,13 +341,39 @@ async function abrir(){
   if(!ok){$('de').textContent='Contraseña incorrecta.';return}
   clave=v;window.claveDev=v;$('lock').hidden=true;$('menu').hidden=false;$('de').textContent='';
 }
-$('mlista').onclick=async()=>{
-  $('panel').hidden=false;$('vl').textContent='';$('de').textContent='Cargando…';
+let visitas=[];
+function confirmar(b,accion){ // el primer toque pide confirmación, el segundo borra
+  const texto=b.textContent; let t;
+  b.onclick=()=>{
+    if(!t){b.textContent='Toque otra vez para confirmar';t=setTimeout(()=>{b.textContent=texto;t=0},4000);return}
+    clearTimeout(t);t=0;b.textContent=texto;accion();
+  };
+}
+async function listarVisitas(aviso=''){
+  $('panel').hidden=false;$('vl').textContent='';$('vborrar').hidden=true;$('de').textContent='Cargando…';
   try{const j=await api({accion:'visitas',clave});
-    for(const r of j.visitas)item($('vl'),r.nombre,when(r.fecha));
-    $('de').textContent=j.visitas.length?j.visitas.length+' ingreso(s).':'Aún no hay ingresos registrados.';
+    visitas=[...j.visitas].sort((a,b)=>new Date(b.fecha)-new Date(a.fecha)); // lo más reciente arriba
+    for(const r of visitas){
+      item($('vl'),r.nombre,when(r.fecha));
+      const b=document.createElement('button'); b.type='button'; b.textContent='Eliminar'; b.style.cssText='padding:3px 12px;font-size:12px;margin-top:4px';
+      confirmar(b,()=>borrar([r])); $('vl').lastChild.append(b);
+    }
+    $('vborrar').hidden=!visitas.length;
+    $('de').textContent=aviso+(visitas.length?visitas.length+' ingreso(s).':'No hay ingresos registrados.');
   }catch(_){$('de').textContent='La lista no respondió. Revise la conexión con Google y que esta contraseña sea la del script (CLAVE).'}
-};
+}
+async function borrar(lista){
+  $('de').textContent='Eliminando…';
+  try{
+    const r=await fetch(URL_SCRIPT,{method:'POST',body:JSON.stringify({accion:'borrarIngresos',clave,lista:lista.map(({nombre,fecha})=>({nombre,fecha}))})});
+    const j=await r.json();
+    if(!j.ok) throw new Error('rechazado');
+    if(typeof j.borrados!=='number'){$('de').textContent='No se eliminó: falta actualizar el script de Google.';return}
+    await listarVisitas(`Se eliminaron ${j.borrados}. `);
+  }catch(_){$('de').textContent='No se pudo eliminar. Revise la conexión, la contraseña del script (CLAVE) y que el script esté actualizado.'}
+}
+confirmar($('vborrar'),()=>borrar(visitas));
+$('mlista').onclick=()=>listarVisitas();
 $('pb').onclick=abrir;$('pw').onkeydown=e=>{if(e.key==='Enter')abrir()};
 })();
 </script>
@@ -363,11 +389,10 @@ $('pb').onclick=abrir;$('pw').onkeydown=e=>{if(e.key==='Enter')abrir()};
 <script>
 (()=>{
 // ===== En cada actualización, cambie estos tres datos =====
-const VERSION=22, FECHA='02/01/2027';
+const VERSION=23, FECHA='02/01/2027';
 const CAMBIOS=[
-  'Se retiró la decoración de Navidad.',
-  'En la esquina inferior izquierda ahora se muestra el número de versión y su fecha.',
-  'Después de cada actualización verá un aviso como este, una sola vez, con los cambios.'
+  'Se agregaron los estantes E-27, E-28 y E-29 en el Espacio 5.',
+  'Las cajas que están detrás de una pared ya no parecen atravesarla.'
 ];
 const $=i=>document.getElementById(i), n=$('novedades'), w=$('welcome');
 $('version').textContent='Versión '+VERSION+' · '+FECHA;
@@ -461,7 +486,13 @@ const RAW=[
  [1305.034,1305.934,2033.083,2033.603,'nuevo',5,0.46,0.13,'E-23'],
  [1305.934,1306.834,2033.083,2033.603,'nuevo',5,0.46,0.13,'E-24'],
  [1307.404,1307.904,2031.123,2033.623,'nuevo',7,0.33,0.02,'E-25'],
- [1304.054,1307.904,2030.253,2030.653,'nuevo',5,0.4525,0.02,'E-26']];
+ [1304.054,1307.904,2030.253,2030.653,'nuevo',5,0.4525,0.02,'E-26'],
+ // Espacio 5. E-27 (P) y E-29 (R) tienen forma de L: el tramo principal lleva las cajas; luego van el otro tramo y los postes
+ [1303.484,1303.904,2032.243,2034.703,'nuevo',6,0.32,0.15,'E-27',{tramos:[[1302.004,1303.484,2034.283,2034.703]],
+   postes:[[1303.884,2032.263],[1303.504,2032.263],[1303.504,2034.303],[1302.024,2034.303],[1302.024,2034.683],[1303.884,2034.683]]}],
+ [1301.334,1301.684,2033.343,2034.233,'nuevo',5,0.40,0.01,'E-28'],
+ [1303.484,1303.904,2030.253,2031.073,'nuevo',5,0.45,0.01,'E-29',{tramos:[[1303.114,1303.484,2030.253,2030.673]],
+   postes:[[1303.134,2030.273],[1303.134,2030.653],[1303.504,2030.653],[1303.504,2031.053],[1303.884,2031.053],[1303.884,2030.273]]}]];
 const DESKS=[[1314.34,1316.14,2029.14,2029.95,'Escritorio']];
 const SLOT=0.75;
 // Cajas definidas a mano por estante: material, nivel, tramo del estante (0 = lado oeste/sur, 1 = extremo opuesto) y cantidad de cajas.
@@ -601,7 +632,7 @@ function buildStatic(){
   const wm=new THREE.MeshStandardMaterial({color:dark?0xffffff:0xc9ced8,emissive:dark?0x777777:0x000000,transparent:true,opacity:.38,roughness:.9,depthWrite:false});
   const seg=(x0,x1,y0,y1,h=WALL_H,yb=0)=>{
     if(h<=0) return; // sin dintel si la abertura llega a la altura del muro
-    const m=box(x1-x0,h,y1-y0,wm); m.position.set(lx((x0+x1)/2),yb+h/2,lz((y0+y1)/2)); wallsGroup.add(m);
+    const m=box(x1-x0,h,y1-y0,wm); m.renderOrder=5; m.position.set(lx((x0+x1)/2),yb+h/2,lz((y0+y1)/2)); wallsGroup.add(m);
     const e=new THREE.LineSegments(new THREE.EdgesGeometry(m.geometry),new THREE.LineBasicMaterial({color:dark?0xffffff:0x8a93a6}));
     e.position.copy(m.position); wallsGroup.add(e);
   };
@@ -666,11 +697,14 @@ function buildUnits(){
     const zn=orig==='nuevo'?['Sin asignar','Sin asignar',[]]:ZONES[orig]||[orig,orig,[orig]];
     const u={id:r[8]||'E-'+String(i+1).padStart(2,'0'),orig,zone:zn[0],zshort:zn[1],items:zn[2],x0,x1,y0,y1,axis,L,n,N,H,SP,B,cx:lx((x0+x1)/2),cz:lz((y0+y1)/2),w,d};
     const p=0.04;
-    for(const sx of[-1,1])for(const sz of[-1,1]){
+    const forma=r[9];
+    if(forma) for(const [px,py] of forma.postes){const post=box(p,H,p,steel); post.position.set(lx(px),H/2,lz(py)); racksGroup.add(post)}
+    else for(const sx of[-1,1])for(const sz of[-1,1]){
       const post=box(p,H,p,steel); post.position.set(u.cx+sx*(w/2-p/2),H/2,u.cz+sz*(d/2-p/2)); racksGroup.add(post);
     }
     for(let k=0;k<N;k++){
       const b=box(w,0.03,d,board); b.position.set(u.cx,B+k*SP,u.cz); racksGroup.add(b);
+      for(const [a0,a1,c0,c1] of forma?forma.tramos:[]){const t=box(a1-a0,0.03,c1-c0,board); t.position.set(lx((a0+a1)/2),B+k*SP,lz((c0+c1)/2)); racksGroup.add(t)}
     }
     labelGroup.add(label(u.id,u.cx,H+0.6,u.cz,0.8,false,u.zshort));
     // una caja por cada material que se guarda en este estante (nivel superior)
